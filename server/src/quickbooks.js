@@ -99,7 +99,10 @@ function publicSettings(q, req) {
     hasSecret: Boolean(q.clientSecret),
     itemId: q.itemId ?? "",
     connected: Boolean(q.realmId && q.refreshToken),
-    companyName: q.companyName ?? "",
+    // QuickBooks hands back "No company name" when none is set — treat that
+    // as blank so the card shows a tidy fallback instead
+    companyName:
+      q.companyName && q.companyName !== "No company name" ? q.companyName : "",
     connectedAt: q.connectedAt ?? null,
     connectedBy: q.connectedBy ?? "",
     refreshExpiresAt: q.refreshExpiresAt ?? null,
@@ -484,8 +487,31 @@ export function startQuickbooksInvoices() {
 export const quickbooksRouter = Router();
 const admins = requireRole(...ADMINS);
 
+// Re-read the company's name from QuickBooks (it can be changed there, and
+// we only grab it at connect time). Best-effort: if QuickBooks isn't
+// reachable, keep the name we have.
+async function refreshCompanyName(q) {
+  if (!q.realmId || !q.refreshToken) return q;
+  try {
+    const info = await qbo(
+      "GET",
+      `/companyinfo/${encodeURIComponent(q.realmId)}`,
+    );
+    const name =
+      info?.CompanyInfo?.CompanyName || info?.CompanyInfo?.LegalName || "";
+    if (name && name !== q.companyName) {
+      const next = { ...q, companyName: name };
+      await save(next);
+      return next;
+    }
+  } catch {
+    // leave the cached name alone
+  }
+  return q;
+}
+
 quickbooksRouter.get("/", admins, async (req, res) => {
-  res.json(publicSettings(await load(), req));
+  res.json(publicSettings(await refreshCompanyName(await load()), req));
 });
 
 quickbooksRouter.put("/app", admins, async (req, res) => {
