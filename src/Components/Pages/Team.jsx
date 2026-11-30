@@ -578,6 +578,14 @@ export default function Team() {
                               {m.email}
                             </a>
                           )}
+                          {m.freshdeskAgentId != null && (
+                            <p
+                              className="truncate text-[11px] text-muted/80"
+                              title="Freshdesk agent ID — their tickets import to them automatically"
+                            >
+                              Freshdesk ID: {m.freshdeskAgentId}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -618,6 +626,11 @@ export default function Team() {
                     {nameFor(m)}
                     {m.name && (
                       <p className="truncate text-sm text-muted">{m.email}</p>
+                    )}
+                    {m.freshdeskAgentId != null && (
+                      <p className="truncate text-[11px] text-muted/80">
+                        Freshdesk ID: {m.freshdeskAgentId}
+                      </p>
                     )}
                     <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                       <RoleBadge role={m.role} />

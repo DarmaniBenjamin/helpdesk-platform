@@ -682,12 +682,18 @@ export default function FreshdeskImport() {
     setImportError("");
     setImporting("Starting…");
     try {
+      // Which Freshdesk agent each matched person is — only the numeric
+      // agent IDs (not email-only keys) — so a later import knows them.
+      const peopleLinks = Object.entries(matching?.people ?? {})
+        .filter(([key, userId]) => userId && /^\d+$/.test(key))
+        .map(([key, userId]) => ({ userId, freshdeskAgentId: Number(key) }));
       const saved = await saveImport(
         plan.contacts.contacts,
         plan.converted.tickets,
         replace,
         plan.converted.reminders,
         setImporting,
+        peopleLinks,
       );
       setResult({
         customers: saved.customers,

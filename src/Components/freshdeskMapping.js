@@ -444,6 +444,14 @@ export function guessPerson(agent, team) {
   const staff = team.filter(
     (m) => m.role !== "customer" && m.status === "active",
   );
+  // Remembered from a past import (import.js stores it on the user): if we
+  // know this exact Freshdesk agent ID, that's who it is — no guessing.
+  const byId = staff.find(
+    (m) =>
+      m.freshdeskAgentId != null &&
+      String(m.freshdeskAgentId) === String(agent.key),
+  );
+  if (byId) return byId.id;
   const byEmail = staff.find(
     (m) => agent.email && String(m.email).toLowerCase() === agent.email,
   );

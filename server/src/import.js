@@ -16,7 +16,7 @@
 // database even if the page sent it. One bad record is skipped (with a
 // reason) instead of stopping the whole import.
 import { Router } from "express";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db } from "./db/index.js";
 import {
   customers,
@@ -453,4 +453,50 @@ importRouter.post("/reminders", requireRole(...ADMINS), async (req, res) => {
     }
   }
   res.json({ added, updated: 0, skipped, problems });
+});
+
+// ================================================================
+// POST /api/import/people   { links: [{ userId, freshdeskAgentId }] }
+// ================================================================
+// Remembers which Freshdesk agent each team member is, from the "People"
+// mapping on the import screen. Stored on the user so a later import
+// matches their tickets by ID with no name lookup (freshdeskMapping.js:
+// guessPerson). An agent ID already on someone else is moved, so it only
+// ever points at one person.
+
+importRouter.post("/people", requireRole(...ADMINS), async (req, res) => {
+  const links = Array.isArray(req.body?.links) ? req.body.links : [];
+  const staffIds = new Set(
+    (await db.select({ id: users.id }).from(users)).map((u) => u.id),
+  );
+
+  let saved = 0;
+  const seen = new Set();
+  for (const link of links.slice(0, MAX_PER_BATCH)) {
+    const freshdeskAgentId = positiveId(link?.freshdeskAgentId);
+    const userId = String(link?.userId ?? "");
+    if (!freshdeskAgentId || !staffIds.has(userId) || seen.has(freshdeskAgentId))
+      continue;
+    seen.add(freshdeskAgentId);
+    try {
+      // One agent ID belongs to one person: clear it off anyone else first.
+      await db
+        .update(users)
+        .set({ freshdeskAgentId: null })
+        .where(
+          and(
+            eq(users.freshdeskAgentId, freshdeskAgentId),
+            ne(users.id, userId),
+          ),
+        );
+      await db
+        .update(users)
+        .set({ freshdeskAgentId })
+        .where(eq(users.id, userId));
+      saved += 1;
+    } catch (err) {
+      console.error("Import people", userId, err.message);
+    }
+  }
+  res.json({ saved });
 });
