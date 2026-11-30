@@ -465,6 +465,40 @@ export function guessPerson(agent, team) {
   return byTitle.length === 1 ? byTitle[0].id : "";
 }
 
+// Who each Freshdesk agent was matched to last time, read back from the
+// tickets already imported. A ticket keeps its Freshdesk number, so an
+// agent's source tickets point at the helpdesk tickets whose assignee is
+// the person they were matched to before. This recovers a match you made
+// by hand on an earlier import — no agent list and no API key needed.
+// Returns { agentKey: userId }, using the most common assignee per agent.
+export function guessFromAssignments(sourceTickets, mapping, helpdeskTickets) {
+  const assigneeByNumber = new Map(
+    (helpdeskTickets ?? []).map((t) => [Number(t.id), t.assignee ?? null]),
+  );
+  const votes = new Map(); // agent key -> Map(userId -> how many tickets)
+  for (const r of sourceTickets ?? []) {
+    const key = agentKey(pick(r, mapping, "assignee"));
+    if (!key) continue;
+    const assignee = assigneeByNumber.get(Number(pick(r, mapping, "id")));
+    if (!assignee) continue;
+    if (!votes.has(key)) votes.set(key, new Map());
+    const tally = votes.get(key);
+    tally.set(assignee, (tally.get(assignee) ?? 0) + 1);
+  }
+  const out = {};
+  for (const [key, tally] of votes) {
+    let best = null;
+    let bestCount = 0;
+    for (const [userId, count] of tally)
+      if (count > bestCount) {
+        best = userId;
+        bestCount = count;
+      }
+    if (best) out[key] = best;
+  }
+  return out;
+}
+
 // ---------- Teams: Freshdesk groups -> your departments ----------
 
 // Every Freshdesk group that has tickets in this import, with its name
