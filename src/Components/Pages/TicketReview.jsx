@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   Clock,
   CircleCheck,
+  ChevronDown,
   Star,
   Inbox as InboxIcon,
   UserX,
@@ -141,7 +142,11 @@ function OpenRow({ ticket, now, onOpen }) {
   );
 }
 
-// Everyone's open tickets, one group per person
+// Everyone's open tickets, one collapsible group per person. Collapsed by
+// default so every person (with their counts) fits on screen at once —
+// open just the one you want to review instead of scrolling past all of
+// them. One person with tickets is shown open, since there's nothing to
+// scroll past.
 function InProgress({ tickets, now, staleOnly, onOpen }) {
   // Each person with open tickets, plus "Unassigned" at the end
   const people = [
@@ -160,6 +165,17 @@ function InProgress({ tickets, now, staleOnly, onOpen }) {
     .filter((g) => g.tickets.length > 0)
     .sort((a, b) => b.tickets.length - a.tickets.length);
 
+  const keyOf = (person) => String(person.id ?? "unassigned");
+  // Which groups are expanded (remembered between visits)
+  const [open, setOpen] = useSavedState("review.openGroups", []);
+  const toggle = (k) =>
+    setOpen((list) =>
+      list.includes(k) ? list.filter((x) => x !== k) : [...list, k],
+    );
+  const allKeys = groups.map((g) => keyOf(g.person));
+  const allOpen = allKeys.length > 0 && allKeys.every((k) => open.includes(k));
+  const single = groups.length === 1;
+
   if (groups.length === 0) {
     return (
       <Empty
@@ -173,15 +189,34 @@ function InProgress({ tickets, now, staleOnly, onOpen }) {
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
+      {/* Expand / collapse everyone at once */}
+      {!single && (
+        <button
+          type="button"
+          onClick={() => setOpen(allOpen ? [] : allKeys)}
+          className="self-end text-sm font-medium text-brand hover:underline"
+        >
+          {allOpen ? "Collapse all" : "Expand all"}
+        </button>
+      )}
       {groups.map(({ person, tickets: list }) => {
+        const k = keyOf(person);
+        const isOpen = single || open.includes(k);
         const staleCount = list.filter((t) => isStale(t, now)).length;
         return (
           <section
-            key={person.id ?? "unassigned"}
+            key={k}
             className="overflow-hidden rounded-xl border border-line bg-white"
           >
-            <header className="flex items-center gap-3 border-b border-line px-5 py-3">
+            <button
+              type="button"
+              onClick={() => !single && toggle(k)}
+              aria-expanded={isOpen}
+              className={`flex w-full items-center gap-3 px-5 py-3 text-left transition ${
+                single ? "" : "cursor-pointer hover:bg-brand/5"
+              }`}
+            >
               {person.id ? (
                 <Avatar name={person.name} size="sm" />
               ) : (
@@ -201,17 +236,26 @@ function InProgress({ tickets, now, staleOnly, onOpen }) {
                   <p className="text-amber-600">{staleCount} need an update</p>
                 )}
               </div>
-            </header>
-            <ul className="divide-y divide-line">
-              {list.map((t) => (
-                <OpenRow
-                  key={t.id}
-                  ticket={t}
-                  now={now}
-                  onOpen={() => onOpen(t)}
+              {!single && (
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-muted transition-transform ${
+                    isOpen ? "rotate-180" : ""
+                  }`}
                 />
-              ))}
-            </ul>
+              )}
+            </button>
+            {isOpen && (
+              <ul className="divide-y divide-line border-t border-line">
+                {list.map((t) => (
+                  <OpenRow
+                    key={t.id}
+                    ticket={t}
+                    now={now}
+                    onOpen={() => onOpen(t)}
+                  />
+                ))}
+              </ul>
+            )}
           </section>
         );
       })}
