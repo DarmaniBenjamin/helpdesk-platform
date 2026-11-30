@@ -4,7 +4,7 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 
 const noop = () => {};
-mock.module("express", { namedExports: { Router: () => ({ get: noop, post: noop, use: noop }) } });
+mock.module("express", { namedExports: { Router: () => ({ get: noop, post: noop, patch: noop, delete: noop, use: noop }) } });
 mock.module("drizzle-orm", {
   namedExports: { and: noop, desc: noop, eq: noop, inArray: noop, ne: noop, sql: noop },
 });
@@ -23,7 +23,7 @@ mock.module("../src/db/schema.js", {
   },
 });
 mock.module("../src/auth.js", { namedExports: { requireRole: () => noop } });
-mock.module("../src/permissions.js", { namedExports: { STAFF: ["owner", "admin", "agent"] } });
+mock.module("../src/permissions.js", { namedExports: { ADMINS: ["owner", "admin"], STAFF: ["owner", "admin", "agent"] } });
 mock.module("../src/validate.js", { namedExports: { BadInput: class extends Error {} } });
 mock.module("../src/sla.js", { namedExports: { getSla: async () => ({}) } });
 mock.module("../src/activity.js", { namedExports: { recordEvent: async () => {} } });
