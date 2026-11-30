@@ -88,7 +88,7 @@ mock.module("drizzle-orm", {
   },
 });
 const noop = () => {};
-mock.module("express", { namedExports: { Router: () => ({ get: noop, post: noop, use: noop }) } });
+mock.module("express", { namedExports: { Router: () => ({ get: noop, post: noop, patch: noop, delete: noop, use: noop }) } });
 mock.module("../src/auth.js", { namedExports: { requireRole: () => noop } });
 mock.module("../src/permissions.js", { namedExports: { ADMINS: ["owner", "admin"], STAFF: ["owner", "admin", "agent"] } });
 mock.module("../src/validate.js", { namedExports: { BadInput: class extends Error {} } });
