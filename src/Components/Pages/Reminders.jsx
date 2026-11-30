@@ -416,6 +416,7 @@ export default function Reminders() {
   const [editing, setEditing] = useState(null); // a reminder, or "new"
   const [showDone, setShowDone] = useState(false);
   const [reload, setReload] = useState(0);
+  const [clearing, setClearing] = useState(false);
   // When the list was loaded (to show ones that are late in amber)
   const [now, setNow] = useState(() => Date.now());
   const canEdit = can(me.role, "reminders");
@@ -451,6 +452,25 @@ export default function Reminders() {
     .sort((a, b) => b.sentAt - a.sentAt);
   const mine = (r) => r.everyone || r.userIds.includes(me.id);
 
+  async function clearAll() {
+    if (
+      !window.confirm(
+        `Clear all ${(list ?? []).length} reminder${(list ?? []).length === 1 ? "" : "s"}?\n\nThis deletes every reminder on this page for the whole team and can't be undone.`,
+      )
+    )
+      return;
+    setClearing(true);
+    setError("");
+    try {
+      await api("/reminders", { method: "DELETE" });
+      setReload((n) => n + 1);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setClearing(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -463,14 +483,27 @@ export default function Reminders() {
           </p>
         </div>
         {canEdit && (
-          <button
-            type="button"
-            onClick={() => setEditing("new")}
-            className={`${primaryButton} flex items-center justify-center gap-2`}
-          >
-            <Plus className="h-4 w-4" />
-            New reminder
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {(list ?? []).length > 0 && (
+              <button
+                type="button"
+                onClick={clearAll}
+                disabled={clearing}
+                className={`${secondaryButton} flex items-center justify-center gap-2 text-red-600 hover:border-red-200 hover:text-red-600 disabled:opacity-60`}
+              >
+                <Trash2 className="h-4 w-4" />
+                {clearing ? "Clearing…" : "Clear all"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setEditing("new")}
+              className={`${primaryButton} flex items-center justify-center gap-2`}
+            >
+              <Plus className="h-4 w-4" />
+              New reminder
+            </button>
+          </div>
         )}
       </div>
 

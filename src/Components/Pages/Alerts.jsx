@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowLeft, CircleCheck, Hand, RotateCcw, Siren, Ticket } from "lucide-react";
+import { ArrowLeft, CircleCheck, Hand, RotateCcw, Siren, Ticket, Trash2 } from "lucide-react";
 import Droplets from "../Droplets";
 import useSavedState from "../savedState";
 import { primaryButton, secondaryButton } from "../formStyles";
+import { can } from "../teamRoles";
 import { api } from "../../api";
 import { timeAgo } from "../../data";
 import useData from "../../useData";
@@ -203,7 +204,7 @@ function Detail({ id, version, onBack }) {
 }
 
 export default function Alerts() {
-  const { alertsVersion } = useData();
+  const { me, alertsVersion } = useData();
   const [params, setParams] = useSearchParams();
   const selected = Number(params.get("id")) || null;
   const [status, setStatus] = useSavedState("alerts.status", "open");
@@ -211,6 +212,10 @@ export default function Alerts() {
   const [list, setList] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [clearing, setClearing] = useState(false);
+  // The backup gateway (which raises these alerts) is set up in Integrations,
+  // so the same people can clear the page. The server enforces this too.
+  const canClear = can(me?.role, "integrations");
 
   useEffect(() => {
     let current = true;
@@ -233,6 +238,26 @@ export default function Alerts() {
     setLoading(true);
     setStatus(next);
   };
+
+  async function clearAll() {
+    if (
+      !window.confirm(
+        "Clear every alert?\n\nThis deletes all alerts and their history — open ones too — and can't be undone. A problem that's still happening will raise a fresh alert next time it's reported.",
+      )
+    )
+      return;
+    setClearing(true);
+    setError("");
+    try {
+      await api("/alerts", { method: "DELETE" });
+      setList([]);
+      open(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setClearing(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -272,6 +297,17 @@ export default function Alerts() {
             />
             Low and info too
           </label>
+          {canClear && list?.length > 0 && (
+            <button
+              type="button"
+              onClick={clearAll}
+              disabled={clearing}
+              className={`${secondaryButton} flex basis-auto items-center justify-center gap-2 text-red-600 hover:border-red-200 hover:text-red-600 disabled:opacity-60`}
+            >
+              <Trash2 className="h-4 w-4" />
+              {clearing ? "Clearing…" : "Clear all"}
+            </button>
+          )}
         </div>
       </div>
 
