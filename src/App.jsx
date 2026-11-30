@@ -45,6 +45,9 @@ const ComingSoon = lazy(() => import("./Components/Pages/ComingSoon"));
 const Maintenance = lazy(() => import("./Components/Pages/Maintenance"));
 const Alerts = lazy(() => import("./Components/Pages/Alerts"));
 const Reminders = lazy(() => import("./Components/Pages/Reminders"));
+const QuickBooksInvoices = lazy(
+  () => import("./Components/Pages/QuickBooksInvoices"),
+);
 
 // Three parts:
 // 1. Pages anyone can open: sign in, accepting an invite, and the
@@ -100,6 +103,10 @@ export default function App() {
             <Route path="/maintenance" element={<Maintenance />} />
             <Route path="/alerts" element={<Alerts />} />
             <Route path="/reminders" element={<Reminders />} />
+            <Route
+              path="/quickbooks-invoices"
+              element={<QuickBooksInvoices />}
+            />
             <Route path="/profile" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/tickets/:id" element={<TicketDetail />} />

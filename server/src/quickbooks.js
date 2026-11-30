@@ -26,7 +26,7 @@
 //   POST   /api/tickets/:id/quickbooks  make the draft invoice now (Admins)
 import crypto from "node:crypto";
 import { Router } from "express";
-import { and, asc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { db } from "./db/index.js";
 import { customers, messages, settings, tickets, users } from "./db/schema.js";
 import { requireRole } from "./auth.js";
@@ -720,6 +720,86 @@ quickbooksRouter.get("/items", admins, async (req, res) => {
         type: i.Type,
       })),
   );
+});
+
+// Every ticket that's billed in QuickBooks, for the QuickBooks invoices
+// page: what state each one's in and a direct link to open it. The live
+// amounts (what's owed, paid, sent) come from QuickBooks in one batched
+// query, so an admin can check and send without hunting in QuickBooks.
+quickbooksRouter.get("/invoices", admins, async (req, res) => {
+  const rows = await db
+    .select({
+      id: tickets.id,
+      subject: tickets.subject,
+      status: tickets.status,
+      closedAt: tickets.closedAt,
+      qboInvoiceId: tickets.qboInvoiceId,
+      qboInvoiceNumber: tickets.qboInvoiceNumber,
+      qboError: tickets.qboError,
+      customerName: customers.name,
+      customerCompany: customers.company,
+    })
+    .from(tickets)
+    .leftJoin(customers, eq(customers.id, tickets.customerId))
+    .where(eq(tickets.billInQuickbooks, true))
+    .orderBy(desc(tickets.id));
+
+  const q = await load();
+  const connected = Boolean(q.realmId && q.refreshToken);
+  const environment = q.environment ?? "sandbox";
+
+  // The live amounts for every invoice at once (one call). If QuickBooks
+  // isn't reachable, the number and link still work.
+  const ids = rows.map((r) => r.qboInvoiceId).filter(Boolean);
+  const live = new Map();
+  if (connected && ids.length) {
+    try {
+      const r = await query(
+        `select Id, DocNumber, TotalAmt, Balance, EmailStatus from Invoice where Id in (${ids
+          .map((id) => `'${escape(id)}'`)
+          .join(",")}) maxresults 1000`,
+      );
+      for (const inv of r.Invoice ?? []) live.set(inv.Id, inv);
+    } catch {
+      // leave live empty; stored number and link still show
+    }
+  }
+
+  const invoices = rows.map((r) => {
+    const inv = r.qboInvoiceId ? live.get(r.qboInvoiceId) : null;
+    const total = inv?.TotalAmt;
+    const balance = inv?.Balance;
+    const emailed = inv?.EmailStatus === "EmailSent";
+    const state = r.qboError
+      ? "failed"
+      : !r.qboInvoiceId
+        ? "pending"
+        : typeof total === "number" && total > 0 && balance === 0
+          ? "paid"
+          : emailed
+            ? "sent"
+            : "draft";
+    return {
+      ticketId: r.id,
+      subject: r.subject,
+      customer: r.customerCompany || r.customerName || "",
+      ticketStatus: r.status,
+      closedAt: r.closedAt ? r.closedAt.getTime() : null,
+      state,
+      error: r.qboError ?? null,
+      invoice: r.qboInvoiceId
+        ? {
+            number: r.qboInvoiceNumber,
+            link: invoiceLink(environment, r.qboInvoiceId),
+            total: total ?? null,
+            balance: balance ?? null,
+            emailed,
+          }
+        : null,
+    };
+  });
+
+  res.json({ connected, invoices });
 });
 
 // ---------- Routes: a ticket's invoice ----------

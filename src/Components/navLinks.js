@@ -15,6 +15,7 @@ import {
   Wrench,
   Siren,
   BellRing,
+  Receipt,
 } from "lucide-react";
 import { can } from "./teamRoles";
 
@@ -62,6 +63,12 @@ export const moreLinks = [
     // Everyone on the team: agents see only their own email and WhatsApp
     // (MyIntegrations.jsx), Admins everything
     permission: "ownIntegrations",
+  },
+  {
+    label: "QuickBooks",
+    path: "/quickbooks-invoices",
+    icon: Receipt,
+    permission: "integrations",
   },
   {
     label: "Maintenance",
