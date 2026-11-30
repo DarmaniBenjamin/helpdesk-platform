@@ -460,13 +460,59 @@ export async function fetchEverything(
       }));
     }
   }
+  // Make sure every agent who is a ticket's assignee has a name and email,
+  // even when the whole agent list couldn't be read (a limited key gets a
+  // 403, so `agents` is empty). Each assignee ID that isn't already known
+  // is looked up once by itself — the same way note authors are above —
+  // so the People screen can match them to your team instead of showing a
+  // bare ID. Former agents (not in today's list) get resolved this way too.
+  const agentInfo = new Map(
+    agents.map((a) => [
+      Number(a.id),
+      { id: a.id, name: a.contact?.name ?? "", email: a.contact?.email ?? "" },
+    ]),
+  );
+  const assigneeIds = [
+    ...new Set(
+      tickets
+        .map((t) => t.responder_id)
+        .filter((id) => id != null && !agentInfo.has(Number(id))),
+    ),
+  ];
+  if (assigneeIds.length > 0) {
+    const kept = (await store?.part("assignees")) ?? {};
+    for (const [i, id] of assigneeIds.entries()) {
+      if (!(id in kept)) {
+        onProgress({
+          message: `Matching agents… ${i + 1} of ${assigneeIds.length}`,
+        });
+        let info = null;
+        for (const path of [`/agents/${id}`, `/contacts/${id}`]) {
+          try {
+            const person = await get(connection, path, options);
+            info = {
+              id,
+              name: person.contact?.name ?? person.name ?? "",
+              email: person.contact?.email ?? person.email ?? "",
+            };
+            if (info.name || info.email) break;
+          } catch (err) {
+            if (err.name === "AbortError") throw err;
+          }
+        }
+        kept[id] = info; // null = couldn't read this one; don't retry it
+        await store?.savePart("assignees", kept);
+      }
+      if (kept[id]) agentInfo.set(Number(id), kept[id]);
+    }
+  }
   await store?.finish();
 
   // Only what's needed from each agent: their ID, name and email
-  const agentList = agents.map((a) => ({
+  const agentList = [...agentInfo.values()].map((a) => ({
     id: a.id,
-    name: a.contact?.name ?? "",
-    email: a.contact?.email ?? "",
+    name: a.name ?? "",
+    email: a.email ?? "",
   }));
 
   return {
