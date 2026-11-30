@@ -10,6 +10,7 @@ import {
   Trash2,
   Voicemail,
 } from "lucide-react";
+import IntegrationCard from "./IntegrationCard";
 import Droplets from "./Droplets";
 import KeywordInput from "./KeywordInput";
 import {
@@ -18,14 +19,7 @@ import {
   primaryButton,
   secondaryButton,
 } from "./formStyles";
-import {
-  Alert,
-  CopyRow,
-  OnOffPill,
-  Part,
-  Step,
-  ToggleRow,
-} from "./integrationParts";
+import { Alert, CopyRow, Part, Step, ToggleRow } from "./integrationParts";
 import { api } from "../api";
 import { timeAgo } from "../data";
 
@@ -118,25 +112,19 @@ export default function PhoneIntegration() {
     JSON.stringify(senders) !== JSON.stringify(info?.voicemailSenders ?? []);
 
   return (
-    <section className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-500">
-            <PhoneCall className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">Phone (PBX)</h2>
-            <p className="text-sm text-muted">
-              Voicemails become tickets for the agent whose extension it was,
-              and recorded calls go on the caller's ticket. The recording is
-              attached to play back, and the caller is matched to the customer
-              by their number. Works with any phone system: 3CX, FreePBX,
-              Yeastar, Grandstream, hosted ones.
-            </p>
-          </div>
-        </div>
-        <OnOffPill on={Boolean(info?.enabled)} />
-      </div>
+    <IntegrationCard
+      icon={PhoneCall}
+      iconClass="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-500"
+      title="Phone (PBX)"
+      on={Boolean(info?.enabled)}
+    >
+      <p className="text-sm text-muted">
+        Voicemails become tickets for the agent whose extension it was, and
+        recorded calls go on the caller's ticket. The recording is attached to
+        play back, and the caller is matched to the customer by their number.
+        Works with any phone system: 3CX, FreePBX, Yeastar, Grandstream, hosted
+        ones.
+      </p>
 
       {loadError && <Alert>{loadError}</Alert>}
       {!info && !loadError && (
@@ -288,10 +276,10 @@ export default function PhoneIntegration() {
                 <p>
                   In your phone system's voicemail settings, turn on{" "}
                   <strong>email voicemail, with the recording attached</strong>,
-                  and send them to a mailbox connected in{" "}
-                  <strong>Email</strong> above (e.g. support@yourcompany.com).
-                  In 3CX it's each extension's Voicemail tab; in FreePBX,
-                  Applications → Voicemail.
+                  and send them to a mailbox connected in <strong>Email</strong>{" "}
+                  above (e.g. support@yourcompany.com). In 3CX it's each
+                  extension's Voicemail tab; in FreePBX, Applications →
+                  Voicemail.
                 </p>
               </Step>
               <Step n={2}>
@@ -327,10 +315,10 @@ export default function PhoneIntegration() {
               <Step n={3}>
                 <p>
                   Leave a test voicemail. It shows up as a ticket within a
-                  minute, and on the call list below. The caller's number,
-                  the extension and the length are read from the email, and
-                  the agent is the one whose extension it was (or whose
-                  address the email went to).
+                  minute, and on the call list below. The caller's number, the
+                  extension and the length are read from the email, and the
+                  agent is the one whose extension it was (or whose address the
+                  email went to).
                 </p>
               </Step>
             </ol>
@@ -347,12 +335,11 @@ export default function PhoneIntegration() {
               <p className="text-sm text-muted">
                 Send <code>event</code> (voicemail, missed or answered),{" "}
                 <code>from</code> (the caller's number), <code>ext</code>,{" "}
-                <code>duration</code> and the call's <code>id</code>, by GET
-                or POST, with the recording as a file upload (or{" "}
-                <code>recording=</code> a link to it). For FreePBX/Asterisk,
-                the project has two ready-made scripts in{" "}
-                <code>deploy/pbx</code>: one for voicemails, one for recorded
-                calls.
+                <code>duration</code> and the call's <code>id</code>, by GET or
+                POST, with the recording as a file upload (or{" "}
+                <code>recording=</code> a link to it). For FreePBX/Asterisk, the
+                project has two ready-made scripts in <code>deploy/pbx</code>:
+                one for voicemails, one for recorded calls.
               </p>
             </div>
             <div className="flex flex-col gap-2">
@@ -372,8 +359,8 @@ export default function PhoneIntegration() {
             {confirmNewToken ? (
               <Alert tone="warn">
                 <p>
-                  The old address stops working straight away. Your phone
-                  system needs the new one.
+                  The old address stops working straight away. Your phone system
+                  needs the new one.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button
@@ -496,6 +483,6 @@ export default function PhoneIntegration() {
           </div>
         </>
       )}
-    </section>
+    </IntegrationCard>
   );
 }

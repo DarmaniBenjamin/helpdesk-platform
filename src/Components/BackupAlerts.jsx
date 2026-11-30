@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   TriangleAlert,
 } from "lucide-react";
+import IntegrationCard from "./IntegrationCard";
 import Modal from "./Modal";
 import CustomerPicker from "./CustomerPicker";
 import Droplets from "./Droplets";
@@ -191,34 +192,19 @@ export default function BackupAlerts() {
   const unlinked = info?.clients.filter((c) => c.madeCustomer).length ?? 0;
 
   return (
-    <section className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
-            <ShieldAlert className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">Backup alerts</h2>
-            <p className="text-sm text-muted">
-              Problems your backup gateways find go to the Alerts page: malware,
-              computers that stop checking in, failing off-site copies, a disk
-              filling up. More alerts about the same problem are counted on it,
-              and it resolves itself when the problem clears. Critical ones also
-              make a ticket by themselves.
-            </p>
-          </div>
-        </div>
-        {info?.enabled ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-            On
-          </span>
-        ) : (
-          <span className="inline-flex shrink-0 items-center rounded-full bg-line px-2.5 py-1 text-xs font-medium text-muted">
-            Off
-          </span>
-        )}
-      </div>
+    <IntegrationCard
+      icon={ShieldAlert}
+      iconClass="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600"
+      title="Backup alerts"
+      on={Boolean(info?.enabled)}
+    >
+      <p className="text-sm text-muted">
+        Problems your backup gateways find go to the Alerts page: malware,
+        computers that stop checking in, failing off-site copies, a disk filling
+        up. More alerts about the same problem are counted on it, and it
+        resolves itself when the problem clears. Critical ones also make a
+        ticket by themselves.
+      </p>
 
       {loadError && <Alert>{loadError}</Alert>}
       {!info && !loadError && (
@@ -316,7 +302,8 @@ export default function BackupAlerts() {
             <span>
               Team{" "}
               <span className="font-normal text-muted">
-                (told about high and critical alerts, and gets the tickets made from them)
+                (told about high and critical alerts, and gets the tickets made
+                from them)
               </span>
             </span>
             <select
@@ -463,6 +450,6 @@ export default function BackupAlerts() {
           onSaved={setInfo}
         />
       )}
-    </section>
+    </IntegrationCard>
   );
 }

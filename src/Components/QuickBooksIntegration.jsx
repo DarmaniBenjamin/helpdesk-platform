@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ExternalLink, Receipt, Unplug } from "lucide-react";
+import IntegrationCard from "./IntegrationCard";
 import Droplets from "./Droplets";
-import { Alert, CopyRow, OnOffPill, Step } from "./integrationParts";
+import { Alert, CopyRow, Step } from "./integrationParts";
 import {
   inputClass,
   labelClass,
@@ -128,28 +129,21 @@ export default function QuickBooksIntegration() {
       form.clientSecret);
 
   return (
-    <section
+    <IntegrationCard
       id="quickbooks"
-      className="flex scroll-mt-20 flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:p-6"
+      icon={Receipt}
+      iconClass="bg-emerald-500/15 text-emerald-600"
+      title="QuickBooks Online"
+      on={Boolean(info?.connected)}
+      defaultOpen={Boolean(returned)}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600">
-            <Receipt className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">QuickBooks Online</h2>
-            <p className="text-sm text-muted">
-              Tick "Bill in QuickBooks" when adding a ticket (or later, on the
-              ticket). When it's closed, a draft invoice is made in QuickBooks
-              for that customer, with the ticket number, title and fix. Nothing
-              is sent to the customer: open it in QuickBooks, add the hours,
-              parts and prices, and send it from there.
-            </p>
-          </div>
-        </div>
-        <OnOffPill on={Boolean(info?.connected)} />
-      </div>
+      <p className="text-sm text-muted">
+        Tick "Bill in QuickBooks" when adding a ticket (or later, on the
+        ticket). When it's closed, a draft invoice is made in QuickBooks for
+        that customer, with the ticket number, title and fix. Nothing is sent to
+        the customer: open it in QuickBooks, add the hours, parts and prices,
+        and send it from there.
+      </p>
 
       {loadError && <Alert>{loadError}</Alert>}
       {!info && !loadError && (
@@ -409,6 +403,6 @@ export default function QuickBooksIntegration() {
           </form>
         </details>
       )}
-    </section>
+    </IntegrationCard>
   );
 }

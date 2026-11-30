@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Globe } from "lucide-react";
 import { copyText } from "../copyText";
+import IntegrationCard from "../IntegrationCard";
 import BackupAlerts from "../BackupAlerts";
 import EmailIntegration from "../EmailIntegration";
 import PhoneIntegration from "../PhoneIntegration";
@@ -42,15 +43,6 @@ function CopyButton({ value, label }) {
   );
 }
 
-function StatusPill() {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand">
-      <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-      On
-    </span>
-  );
-}
-
 // The public request form (/request): its link, and the code to put it
 // on another website, with its colours picked here
 function WebsiteForm() {
@@ -76,22 +68,11 @@ function WebsiteForm() {
 </script>`;
 
   return (
-    <section className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
-            <Globe className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">Website form</h2>
-            <p className="text-sm text-muted">
-              Anyone can send a request without an account. Each one becomes a
-              ticket, and the customer is added or matched by email.
-            </p>
-          </div>
-        </div>
-        <StatusPill />
-      </div>
+    <IntegrationCard icon={Globe} title="Website form" on={true}>
+      <p className="text-sm text-muted">
+        Anyone can send a request without an account. Each one becomes a ticket,
+        and the customer is added or matched by email.
+      </p>
 
       {/* The link */}
       <div className="flex flex-col gap-2">
@@ -181,7 +162,7 @@ function WebsiteForm() {
           <CopyButton value={embed} label="code" />
         </div>
       </div>
-    </section>
+    </IntegrationCard>
   );
 }
 
@@ -190,7 +171,7 @@ export default function Integrations() {
   // Agents: only their own email and WhatsApp
   if (!can(me?.role, "integrations")) return <MyIntegrations />;
   return (
-    <div className="flex flex-col gap-4 sm:gap-6">
+    <div className="flex flex-col gap-2 sm:gap-3">
       <div>
         <h1 className="text-2xl font-semibold sm:text-3xl">Integrations</h1>
         <p className="mt-1 text-sm text-muted">

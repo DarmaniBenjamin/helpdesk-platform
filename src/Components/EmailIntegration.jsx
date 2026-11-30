@@ -12,6 +12,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import IntegrationCard from "./IntegrationCard";
 import Modal from "./Modal";
 import { copyText } from "./copyText";
 import {
@@ -929,31 +930,16 @@ export default function EmailIntegration() {
   const live = info?.mailboxes.some((b) => b.enabled && !b.lastError);
 
   return (
-    <section className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-500">
-            <Mail className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">Email</h2>
-            <p className="text-sm text-muted">
-              Emails to these mailboxes become tickets, and replies on those
-              tickets go back to the customer by email, in the same thread.
-            </p>
-          </div>
-        </div>
-        {live ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-            On
-          </span>
-        ) : (
-          <span className="inline-flex shrink-0 items-center rounded-full bg-line px-2.5 py-1 text-xs font-medium text-muted">
-            Not set up
-          </span>
-        )}
-      </div>
+    <IntegrationCard
+      icon={Mail}
+      iconClass="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-500"
+      title="Email"
+      on={live}
+    >
+      <p className="text-sm text-muted">
+        Emails to these mailboxes become tickets, and replies on those tickets
+        go back to the customer by email, in the same thread.
+      </p>
 
       {(connected || returnedError) && (
         <div className="flex flex-col gap-2">
@@ -1212,6 +1198,6 @@ export default function EmailIntegration() {
       {adding && (
         <OtherMailbox onClose={() => setAdding(false)} onAdded={setInfo} />
       )}
-    </section>
+    </IntegrationCard>
   );
 }

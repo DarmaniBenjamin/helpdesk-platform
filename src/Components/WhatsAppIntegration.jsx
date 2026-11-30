@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, MessageCircle, Plus, Smartphone, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  MessageCircle,
+  Plus,
+  Smartphone,
+  Trash2,
+} from "lucide-react";
+import IntegrationCard from "./IntegrationCard";
 import Droplets from "./Droplets";
 import Modal from "./Modal";
 import PasswordInput from "./PasswordInput";
@@ -9,14 +16,7 @@ import {
   primaryButton,
   secondaryButton,
 } from "./formStyles";
-import {
-  Alert,
-  CopyRow,
-  OnOffPill,
-  Part,
-  Step,
-  Toggle,
-} from "./integrationParts";
+import { Alert, CopyRow, Part, Step, Toggle } from "./integrationParts";
 import { api } from "../api";
 import { timeAgo } from "../data";
 import { embeddedSignup, loadFacebook } from "./whatsappSignup";
@@ -102,9 +102,9 @@ function MetaAppSetup({ info, onSaved }) {
               <p>
                 <strong>App settings → Basic</strong>: add your domain to{" "}
                 <strong>App domains</strong>. Then{" "}
-                <strong>Facebook Login for Business → Settings</strong>: turn
-                on <strong>Login with the JavaScript SDK</strong> and add this
-                to <strong>Allowed domains for the JavaScript SDK</strong>:
+                <strong>Facebook Login for Business → Settings</strong>: turn on{" "}
+                <strong>Login with the JavaScript SDK</strong> and add this to{" "}
+                <strong>Allowed domains for the JavaScript SDK</strong>:
               </p>
               <CopyRow value={origin} label="domain" />
             </Step>
@@ -131,8 +131,8 @@ function MetaAppSetup({ info, onSaved }) {
               <p>
                 Paste the App ID, App secret (App settings → Basic) and
                 Configuration ID here and save. Meta asks you to verify your
-                business before connecting real numbers works (Business
-                Settings → Security Centre); that can take a few days.
+                business before connecting real numbers works (Business Settings
+                → Security Centre); that can take a few days.
               </p>
             </Step>
           </ol>
@@ -466,25 +466,18 @@ export default function WhatsAppIntegration() {
   const live = Boolean(info?.numbers.some((n) => n.enabled));
 
   return (
-    <section className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
-            <MessageCircle className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold">WhatsApp</h2>
-            <p className="text-sm text-muted">
-              Messages and voice notes sent to each agent's WhatsApp Business
-              number become tickets for that agent. They keep using the
-              WhatsApp Business app on their phone as normal, and what they
-              reply there goes on the ticket too. Free: the helpdesk only
-              reads, it never sends.
-            </p>
-          </div>
-        </div>
-        <OnOffPill on={live} />
-      </div>
+    <IntegrationCard
+      icon={MessageCircle}
+      iconClass="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500"
+      title="WhatsApp"
+      on={live}
+    >
+      <p className="text-sm text-muted">
+        Messages and voice notes sent to each agent's WhatsApp Business number
+        become tickets for that agent. They keep using the WhatsApp Business app
+        on their phone as normal, and what they reply there goes on the ticket
+        too. Free: the helpdesk only reads, it never sends.
+      </p>
 
       {loadError && <Alert>{loadError}</Alert>}
       {!info && !loadError && (
@@ -588,6 +581,6 @@ export default function WhatsAppIntegration() {
           onSaved={setInfo}
         />
       )}
-    </section>
+    </IntegrationCard>
   );
 }
