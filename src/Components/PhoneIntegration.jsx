@@ -114,7 +114,7 @@ export default function PhoneIntegration() {
   return (
     <IntegrationCard
       icon={PhoneCall}
-      iconClass="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-500"
+      iconClass="bg-violet-500/15 text-violet-500"
       title="Phone (PBX)"
       on={Boolean(info?.enabled)}
     >

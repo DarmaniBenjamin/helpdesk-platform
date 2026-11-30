@@ -932,7 +932,7 @@ export default function EmailIntegration() {
   return (
     <IntegrationCard
       icon={Mail}
-      iconClass="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-500"
+      iconClass="bg-sky-500/15 text-sky-500"
       title="Email"
       on={live}
     >

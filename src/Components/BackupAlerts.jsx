@@ -194,7 +194,7 @@ export default function BackupAlerts() {
   return (
     <IntegrationCard
       icon={ShieldAlert}
-      iconClass="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600"
+      iconClass="bg-amber-500/15 text-amber-600"
       title="Backup alerts"
       on={Boolean(info?.enabled)}
     >

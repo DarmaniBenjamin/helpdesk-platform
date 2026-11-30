@@ -468,7 +468,7 @@ export default function WhatsAppIntegration() {
   return (
     <IntegrationCard
       icon={MessageCircle}
-      iconClass="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500"
+      iconClass="bg-emerald-500/15 text-emerald-500"
       title="WhatsApp"
       on={live}
     >

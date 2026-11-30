@@ -25,19 +25,19 @@ export default function IntegrationCard({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition hover:bg-page/60"
+        className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-1.5 text-left transition hover:bg-page/60"
       >
         <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconClass}`}
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${iconClass}`}
         >
-          <Icon className="h-4 w-4" />
+          <Icon className="h-3.5 w-3.5" />
         </div>
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
           {title}
         </h2>
         <OnOffPill on={on} />
         <ChevronDown
-          className={`h-5 w-5 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
         />
       </button>
       {open && (
