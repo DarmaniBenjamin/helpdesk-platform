@@ -32,6 +32,7 @@ import {
   convertTickets,
   listFreshdeskAgents,
   guessPerson,
+  guessFromAssignments,
   listFreshdeskGroups,
   guessDepartment,
   mergeCustomers,
@@ -611,9 +612,14 @@ export default function FreshdeskImport() {
       ticketMapping,
       source.groups ?? [],
     );
+    // Who each agent was matched to on an earlier import, read back from
+    // the tickets already here — so a match made by hand before shows up
+    // again without a name lookup or an API key.
+    const recovered = guessFromAssignments(source.tickets, ticketMapping, tickets);
     const people = {};
     for (const a of agents)
-      people[a.key] = peopleChanges[a.key] ?? guessPerson(a, team);
+      people[a.key] =
+        peopleChanges[a.key] ?? (guessPerson(a, team) || recovered[a.key] || "");
     const teams = {};
     for (const g of groups)
       teams[g.key] = teamChanges[g.key] ?? guessDepartment(g, departments);
@@ -623,6 +629,7 @@ export default function FreshdeskImport() {
     includeTickets,
     ticketMapping,
     team,
+    tickets,
     departments,
     peopleChanges,
     teamChanges,
@@ -945,11 +952,13 @@ export default function FreshdeskImport() {
               title="People"
               action={<Users className="h-5 w-5 text-muted" />}
             >
-              {matching.agents.some((a) => !a.name) && (
+              {matching.agents.some(
+                (a) => !a.name && !matching.people[a.key],
+              ) && (
                 <GetAgentNames
                   domain={settings?.freshdesk?.domain}
                   missingIds={matching.agents
-                    .filter((a) => !a.name)
+                    .filter((a) => !a.name && !matching.people[a.key])
                     .map((a) => a.key)}
                   onAgents={addAgentNames}
                 />
