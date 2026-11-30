@@ -1,0 +1,37 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+# The deploy builds the next version here first (deploy/update.sh)
+dist-next
+dist-prev
+*.local
+
+# Passwords and secrets: never upload these.
+# (.env.example files are fine, they only hold placeholders)
+.env
+# The key that locks mailbox passwords (made by the server, see secrets.js)
+.secret-key
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+# Files attached to tickets (kept on the server, never uploaded to git)
+uploads/
+# Backups saved on the server (they hold everything, keep them private)
+backups/

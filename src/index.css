@@ -1,0 +1,592 @@
+@import "tailwindcss";
+/* Protonic Solutions' colours: white and blue, and in dark mode true
+   black and blue, with a blue glow (see "The glow" below) */
+@theme {
+  --font-sans: "Poppins", system-ui, sans-serif;
+  --color-brand: #1f5eff;
+  --color-brand-soft: #e9efff;
+  --color-page: #f4f7fd;
+  --color-line: #e2e8f4;
+  --color-ink: #0b1630;
+  --color-muted: #5a6a86;
+}
+
+/* The page colour behind everything, including when you pull past the
+   top or bottom on a phone */
+html {
+  background-color: var(--color-page);
+  color: var(--color-ink);
+}
+
+/* Long words never push a box (or the page) wider than the screen: a
+   long file path, link, email address or error code wraps onto the next
+   line instead, anywhere it has to. Tables keep their words whole (they
+   scroll sideways inside their own box), and text in pre blocks wraps
+   too. Last, the page itself never scrolls sideways, so a phone never
+   has to zoom out. */
+body {
+  overflow-wrap: anywhere;
+}
+table {
+  overflow-wrap: normal;
+}
+pre {
+  white-space: pre-wrap;
+}
+html,
+body {
+  overflow-x: clip;
+}
+
+/* ============================================================
+   Dark mode
+   The "dark" class on <html> (set by theme.js) swaps the colours.
+   Most of the app is built from the colours above, so changing
+   them here changes every page at once. White cards become dark
+   cards, dark text becomes light text, and so on.
+   ============================================================ */
+html.dark {
+  color-scheme: dark; /* dark scrollbars, dropdowns and date pickers */
+  --color-page: #000000; /* true black */
+  --color-white: #07090e; /* cards, menus, inputs: just above black */
+  --color-line: #171e2c;
+  --color-ink: #e8edf8;
+  --color-muted: #8794ae;
+  /* A little brighter, so it glows on black */
+  --color-brand: #3d7eff;
+  --color-brand-soft: rgb(61 126 255 / 0.14);
+}
+
+/* ============================================================
+   The glow
+   Cards get a faint blue edge glow. The page you're on in the
+   sidebar, the main buttons and the field you're typing in get a
+   stronger one (Sidebar.jsx, formStyles.js). Utilities win over this
+   layer, so a card with its own shadow (pop-ups, menus) keeps it.
+   ============================================================ */
+:root {
+  --glow-card:
+    0 1px 2px rgb(11 22 48 / 0.04), 0 14px 34px -20px rgb(31 94 255 / 0.3);
+}
+html.dark {
+  --glow-card:
+    0 0 0 1px rgb(61 126 255 / 0.05), 0 12px 40px -24px rgb(61 126 255 / 0.42);
+}
+@layer components {
+  .rounded-xl.border-line.bg-white,
+  .rounded-2xl.border-line.bg-white {
+    box-shadow: var(--glow-card);
+  }
+
+  /* glass:start (made by a script: changed as a whole) */
+  /* Buttons are glass (formStyles.js, and buttons with their own sizes):
+       btn-glass        blue: the main button
+       btn-glass-red    red (with btn-glass): delete and other danger
+       btn-clear        clear: everything else (Cancel, Add a note...)
+     See-through colour, a glowing edge, and light catching the top.
+     A greyed-out (disabled) button doesn't light up on hover. */
+  .btn-glass {
+    --glass: var(--color-brand);
+    color: var(--glass);
+    border: 1px solid color-mix(in srgb, var(--glass) 45%, transparent);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--glass) 18%, transparent),
+      color-mix(in srgb, var(--glass) 8%, transparent)
+    );
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 0 18px -6px var(--glass);
+    backdrop-filter: blur(6px);
+  }
+  .btn-glass-red {
+    --glass: #e5484d;
+  }
+  .btn-glass:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--glass) 65%, transparent);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--glass) 26%, transparent),
+      color-mix(in srgb, var(--glass) 12%, transparent)
+    );
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.4),
+      0 0 24px -6px var(--glass);
+  }
+  .dark .btn-glass {
+    color: color-mix(in srgb, var(--glass) 35%, #fff);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 0 18px -6px var(--glass);
+  }
+  .dark .btn-glass-red {
+    --glass: #ff5c61;
+  }
+  .dark .btn-glass:hover:not(:disabled) {
+    color: #fff;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      0 0 24px -6px var(--glass);
+  }
+  .btn-clear {
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.55));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 1px 2px rgb(11 22 48 / 0.06);
+    backdrop-filter: blur(6px);
+  }
+  .btn-clear:hover:not(:disabled) {
+    color: var(--color-brand);
+    border-color: color-mix(in srgb, var(--color-brand) 45%, transparent);
+  }
+  .dark .btn-clear {
+    border-color: #232c3d;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.025));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.07),
+      0 0 14px -8px rgb(140 170 255 / 0.5);
+  }
+  .dark .btn-clear:hover:not(:disabled) {
+    color: #fff;
+    border-color: color-mix(in srgb, var(--color-brand) 55%, transparent);
+  }
+  /* glass:end */
+}
+
+/* White text stays white (buttons, avatars), even though "white"
+   now means the dark card colour */
+.dark .text-white,
+.dark .hover\:text-white:hover {
+  color: #fff;
+}
+.dark .text-white\/90 {
+  color: rgb(255 255 255 / 0.9);
+}
+.dark .text-white\/70 {
+  color: rgb(255 255 255 / 0.7);
+}
+.dark .bg-white\/10 {
+  background-color: rgb(255 255 255 / 0.1);
+}
+.dark .bg-white\/15 {
+  background-color: rgb(255 255 255 / 0.15);
+}
+
+/* The dim layer behind pop-ups and the phone menu */
+.dark .bg-ink\/40 {
+  background-color: rgb(0 0 0 / 0.6);
+}
+
+/* Soft coloured backgrounds (badges, warnings) become see-through
+   tints, and their text gets lighter so it's easy to read */
+.dark .bg-amber-50 {
+  background-color: rgb(245 158 11 / 0.12);
+}
+.dark .bg-amber-50\/50 {
+  background-color: rgb(245 158 11 / 0.07);
+}
+.dark .bg-amber-100 {
+  background-color: rgb(245 158 11 / 0.2);
+}
+.dark .ring-amber-200 {
+  --tw-ring-color: rgb(245 158 11 / 0.3);
+}
+.dark .border-amber-200 {
+  border-color: rgb(245 158 11 / 0.3);
+}
+.dark .border-amber-300 {
+  border-color: rgb(245 158 11 / 0.45);
+}
+.dark .text-amber-600 {
+  color: #fbbf24;
+}
+.dark .text-amber-700 {
+  color: #fcd34d;
+}
+.dark .text-amber-800 {
+  color: #fde68a;
+}
+
+.dark .bg-red-50,
+.dark .hover\:bg-red-50:hover {
+  background-color: rgb(239 68 68 / 0.12);
+}
+.dark .bg-red-50\/50 {
+  background-color: rgb(239 68 68 / 0.07);
+}
+.dark .ring-red-200 {
+  --tw-ring-color: rgb(239 68 68 / 0.35);
+}
+.dark .border-red-200 {
+  border-color: rgb(239 68 68 / 0.35);
+}
+.dark .text-red-500,
+.dark .hover\:text-red-500:hover,
+.dark .text-red-600 {
+  color: #f87171;
+}
+
+.dark .bg-emerald-50 {
+  background-color: rgb(16 185 129 / 0.12);
+}
+.dark .ring-emerald-200 {
+  --tw-ring-color: rgb(16 185 129 / 0.3);
+}
+.dark .text-emerald-600 {
+  color: #34d399;
+}
+.dark .text-emerald-700 {
+  color: #6ee7b7;
+}
+
+.dark .bg-sky-50 {
+  background-color: rgb(14 165 233 / 0.12);
+}
+.dark .ring-sky-200 {
+  --tw-ring-color: rgb(14 165 233 / 0.3);
+}
+.dark .text-sky-600 {
+  color: #38bdf8;
+}
+.dark .text-sky-700 {
+  color: #7dd3fc;
+}
+
+.dark .bg-violet-50 {
+  background-color: rgb(139 92 246 / 0.14);
+}
+.dark .ring-violet-200 {
+  --tw-ring-color: rgb(139 92 246 / 0.35);
+}
+.dark .text-violet-600 {
+  color: #a78bfa;
+}
+.dark .text-violet-700 {
+  color: #c4b5fd;
+}
+
+.dark .bg-orange-50 {
+  background-color: rgb(249 115 22 / 0.12);
+}
+.dark .ring-orange-200 {
+  --tw-ring-color: rgb(249 115 22 / 0.3);
+}
+.dark .text-orange-600 {
+  color: #fb923c;
+}
+
+.dark .bg-slate-100 {
+  background-color: rgb(148 163 184 / 0.14);
+}
+.dark .bg-slate-200 {
+  background-color: rgb(148 163 184 / 0.2);
+}
+.dark .bg-slate-300 {
+  background-color: #475569;
+}
+.dark .ring-slate-200 {
+  --tw-ring-color: rgb(148 163 184 / 0.25);
+}
+.dark .text-slate-600 {
+  color: #cbd5e1;
+}
+.dark .text-slate-300 {
+  color: #475569;
+}
+
+/* Charts: grid lines, labels and the darkest green get dark-mode
+   versions (the charts set these colours directly, so they're
+   matched by value here) */
+.dark [stroke="#eaecf0"] {
+  stroke: var(--color-line);
+}
+.dark [fill="#667085"] {
+  fill: var(--color-muted);
+}
+.dark [fill="#e4e7ec"] {
+  fill: #2b3542;
+}
+.dark [fill="#f5f7f8"] {
+  fill: rgb(255 255 255 / 0.04);
+}
+.dark [fill="#16372c"] {
+  fill: #9fb3c4;
+}
+.dark [stroke="#16372c"] {
+  stroke: #9fb3c4;
+}
+.dark .bg-\[\#16372c\],
+.dark [style*="rgb(22, 55, 44)"] {
+  background-color: #9fb3c4 !important;
+}
+
+/* A short fade when switching modes, instead of a sudden flash */
+html.theme-switching,
+html.theme-switching * {
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    color 0.3s ease,
+    fill 0.3s ease !important;
+}
+
+/* On/off switch knobs (round, white, with a shadow) stay white */
+.dark .rounded-full.bg-white.shadow {
+  background-color: #fff;
+}
+
+/* ============================================================
+   Animations
+   Small and quick (a fifth to a third of a second), and only
+   opacity and movement, which phones and laptops draw smoothly.
+   Anyone who has "reduce motion" switched on in their phone or
+   computer settings gets none of them (see the end).
+   ============================================================ */
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+@keyframes pop-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+@keyframes pop-out-down {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+@keyframes drift {
+  50% {
+    transform: translate(14px, -10px);
+  }
+}
+
+/* The loading animation (Droplets.jsx): each drop falls, stretches as
+   it lands, and a ring splashes out under it, one after another */
+@keyframes droplet-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.8, 0.9);
+  }
+  25% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(4px) scale(0.9, 1.1);
+  }
+  68% {
+    opacity: 0.9;
+    transform: translateY(6px) scale(1.25, 0.6);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translateY(6px) scale(1.4, 0.3);
+  }
+}
+@keyframes droplet-splash {
+  0%,
+  60% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  70% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+.droplets .droplet {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: droplet-fall 1.1s cubic-bezier(0.5, 0, 0.75, 0.5) infinite both;
+}
+.droplets .droplet-splash {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: droplet-splash 1.1s ease-out infinite both;
+}
+
+/* A page coming into view (each page, when you move between them) */
+.animate-page-in {
+  animation: page-in 0.22s ease-out backwards;
+}
+/* Something coming up into place (the sign-in form, "Thanks!") */
+.animate-rise-in {
+  animation: rise-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.animate-fade-in {
+  animation: fade-in 0.16s ease-out backwards;
+}
+/* Pop-up windows */
+.animate-dialog-in {
+  animation: dialog-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+/* ...and going away again (Modal.jsx): the box drops back and fades,
+   and the dim background fades. Clicks go straight through. */
+.animate-dialog-out {
+  animation: dialog-out 0.16s ease-in forwards;
+}
+.animate-fade-out {
+  animation: fade-out 0.16s ease-in forwards;
+  pointer-events: none;
+}
+/* The soft circles on the sign-in page, drifting very slowly */
+.animate-drift {
+  animation: drift 14s ease-in-out infinite;
+}
+.animate-drift-slow {
+  animation: drift 19s ease-in-out infinite reverse;
+}
+/* Wait a moment before starting, to bring things in one after another.
+   ("backwards" everywhere above: the starting look is used while
+   waiting, and nothing is left behind once it's finished, so sticky and
+   pinned parts of the page keep working normally.) */
+.wait-1 {
+  animation-delay: 60ms;
+}
+.wait-2 {
+  animation-delay: 120ms;
+}
+.wait-3 {
+  animation-delay: 180ms;
+}
+.wait-4 {
+  animation-delay: 240ms;
+}
+
+/* Menus that drop down from a button (the bell, your account menu, who's
+   viewing): they pop in from the button. They're the panel right after a
+   button that says it's open (aria-expanded). */
+button[aria-expanded="true"] + div.fixed,
+button[aria-expanded="true"] + div.absolute {
+  animation: pop-in 0.14s ease-out backwards;
+  transform-origin: top right;
+}
+/* ...and pop back into it when they close (useClosing.js keeps them on
+   screen just long enough). Clicks go straight through while it plays. */
+.animate-pop-out {
+  animation: pop-out 0.12s ease-in forwards;
+  transform-origin: top right;
+  pointer-events: none;
+}
+
+/* The same for a menu that opens upwards, above its button (the account
+   box at the bottom of the sidebar) */
+.animate-pop-in-up {
+  animation: pop-in-up 0.14s ease-out backwards;
+  transform-origin: bottom left;
+}
+.animate-pop-out-down {
+  animation: pop-out-down 0.12s ease-in forwards;
+  transform-origin: bottom left;
+  pointer-events: none;
+}
+
+/* Lists on every page (tickets, customers, messages, answers...): each
+   row slides in just after the one before it. Only the first 8 wait,
+   so long lists still appear straight away. A row added later (a new
+   ticket or reply arriving) slides in on its own. */
+main li,
+main tbody tr {
+  animation: rise-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+main li:nth-child(2),
+main tbody tr:nth-child(2) {
+  animation-delay: 25ms;
+}
+main li:nth-child(3),
+main tbody tr:nth-child(3) {
+  animation-delay: 50ms;
+}
+main li:nth-child(4),
+main tbody tr:nth-child(4) {
+  animation-delay: 75ms;
+}
+main li:nth-child(5),
+main tbody tr:nth-child(5) {
+  animation-delay: 100ms;
+}
+main li:nth-child(6),
+main tbody tr:nth-child(6) {
+  animation-delay: 125ms;
+}
+main li:nth-child(7),
+main tbody tr:nth-child(7) {
+  animation-delay: 150ms;
+}
+main li:nth-child(n + 8),
+main tbody tr:nth-child(n + 8) {
+  animation-delay: 175ms;
+}
+
+/* "Reduce motion" is on: no animations or movement at all */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* The loading drops just sit still */
+  .droplets .droplet,
+  .droplets .droplet-splash {
+    animation: none !important;
+  }
+  .droplets .droplet-splash {
+    opacity: 0;
+  }
+}
