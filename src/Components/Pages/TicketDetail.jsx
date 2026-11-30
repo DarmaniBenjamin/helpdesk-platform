@@ -302,6 +302,17 @@ function Composer({ ticket, onSend }) {
   const [body, setBody] = useState("");
   const [thenStatus, setThenStatus] = useState(""); // "" = keep the current status
 
+  // Grow the box to fit what's written, so it doesn't stay small with the
+  // text scrolling inside it. Tall notes are easy to read; past a point it
+  // stops growing and scrolls, so it can't take over the screen.
+  const bodyRef = useRef(null);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 420)}px`;
+  }, [body]);
+
   // Also save the note to the Knowledge Base? Ticked: the save box opens
   // with the note in it, once it's added. (Resolving or closing the
   // ticket opens that box anyway, if nothing was saved from it yet.)
@@ -416,6 +427,7 @@ function Composer({ ticket, onSend }) {
       )}
 
       <textarea
+        ref={bodyRef}
         value={body}
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => {
@@ -440,7 +452,7 @@ function Composer({ ticket, onSend }) {
             attach.add(e.dataTransfer.files);
           }
         }}
-        rows={4}
+        rows={3}
         placeholder={
           isNote
             ? noteChannel === "call"
@@ -450,7 +462,7 @@ function Composer({ ticket, onSend }) {
                 : "Write a note for your team. The customer won't see it."
             : `Write your reply to ${ticket.requester.name.split(" ")[0]}...`
         }
-        className={`block w-full resize-y border-0 px-4 py-3 text-base placeholder:text-muted focus:outline-none sm:text-sm ${
+        className={`block max-h-[420px] w-full resize-none overflow-y-auto border-0 px-4 py-3 text-base placeholder:text-muted focus:outline-none sm:text-sm ${
           isNote ? "bg-amber-50/50" : "bg-white"
         }`}
       />
