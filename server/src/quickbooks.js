@@ -420,6 +420,32 @@ export async function makeDraftInvoice(ticketId, actor = null) {
   }
 }
 
+// Delete the QuickBooks invoice tied to a ticket, if there is one and
+// we're connected. Called when a ticket is deleted, so its draft invoice
+// doesn't linger in QuickBooks. Best-effort: if the invoice is already
+// gone there, that's fine; other errors bubble up so the caller can stop.
+export async function deleteTicketInvoice(ticket) {
+  if (!ticket?.qboInvoiceId) return;
+  const q = await load();
+  if (!q.realmId) return; // not connected — nothing we can do in QuickBooks
+  let invoice;
+  try {
+    const got = await qbo("GET", `/invoice/${ticket.qboInvoiceId}`);
+    invoice = got.Invoice;
+  } catch (err) {
+    // Already deleted in QuickBooks, or never there — treat as done
+    const msg = String(err.message ?? err).toLowerCase();
+    if (msg.includes("not found") || msg.includes("invalid") || msg.includes("6240"))
+      return;
+    throw err;
+  }
+  if (!invoice) return;
+  await qbo("POST", "/invoice?operation=delete", {
+    Id: invoice.Id,
+    SyncToken: invoice.SyncToken,
+  });
+}
+
 // ---------- Closed tickets → draft invoices ----------
 
 // Every minute: closed tickets with "Bill in QuickBooks" ticked, closed

@@ -40,6 +40,7 @@ import {
 } from "./attachments.js";
 import { canSendEmail, confirmNewTicket } from "./email.js";
 import { siteAddress } from "./notices.js";
+import { deleteTicketInvoice } from "./quickbooks.js";
 
 export const ticketsRouter = Router();
 
@@ -829,6 +830,9 @@ ticketsRouter.post("/:id/review", requireRole(...ADMINS), async (req, res) => {
 // just stop linking to it. Admins and the Super Admin only.
 ticketsRouter.delete("/:id", requireRole(...ADMINS), async (req, res) => {
   const ticket = await findTicket(req.params.id, req.user);
+  // If it was billed in QuickBooks, delete that draft invoice there too,
+  // before we drop the ticket — so a failure leaves the ticket intact.
+  await deleteTicketInvoice(ticket);
   // Its files are removed from the uploads folder too. Messages and
   // file records are deleted with it (set up in the database tables).
   const fileKeys = await filesOfTicket(ticket.id);

@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Receipt,
   Send,
+  Trash2,
   TriangleAlert,
 } from "lucide-react";
 import Droplets from "../Droplets";
@@ -77,15 +78,35 @@ function stateText(row) {
   return i.total ? `${money(i.total)} — not sent yet` : "Add the details";
 }
 
-function Row({ row }) {
+function Row({ row, onDelete }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const closed = row.closedAt
     ? new Date(row.closedAt).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
       })
     : null;
+
+  async function remove() {
+    const inQb = Boolean(row.invoice?.link || row.invoice?.number);
+    const warning = inQb
+      ? `Delete ticket #${row.ticketId} and its QuickBooks invoice?\n\nThis removes the ticket from the helpdesk and deletes the invoice in QuickBooks. This can't be undone.`
+      : `Delete ticket #${row.ticketId}?\n\nThis removes it from the helpdesk and can't be undone.`;
+    if (!window.confirm(warning)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/tickets/${row.ticketId}`, { method: "DELETE" });
+      onDelete(row.ticketId);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <div className="min-w-0">
         <Link
           to={`/tickets/${row.ticketId}`}
@@ -129,7 +150,21 @@ function Row({ row }) {
             Open ticket
           </Link>
         )}
+        <button
+          type="button"
+          onClick={remove}
+          disabled={busy}
+          title="Delete ticket and its QuickBooks invoice"
+          aria-label={`Delete ticket #${row.ticketId}`}
+          className="flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Trash2 className="h-4 w-4" />
+          {busy ? "Deleting…" : "Delete"}
+        </button>
       </div>
+      {error && (
+        <p className="basis-full text-xs text-red-600 sm:text-right">{error}</p>
+      )}
     </div>
   );
 }
@@ -147,6 +182,14 @@ export default function QuickBooksInvoices() {
       on = false;
     };
   }, []);
+
+  function removeRow(ticketId) {
+    setData((d) =>
+      d
+        ? { ...d, invoices: d.invoices.filter((r) => r.ticketId !== ticketId) }
+        : d,
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -215,7 +258,7 @@ export default function QuickBooksInvoices() {
               </div>
               <div className="flex flex-col gap-2">
                 {rows.map((r) => (
-                  <Row key={r.ticketId} row={r} />
+                  <Row key={r.ticketId} row={r} onDelete={removeRow} />
                 ))}
               </div>
             </section>
