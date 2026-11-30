@@ -200,6 +200,14 @@ remindersRouter.patch("/:id", admins, async (req, res) => {
   res.json(shape(row));
 });
 
+// Clear the whole page: delete every reminder. Admins and the Super
+// Admin only.
+remindersRouter.delete("/", admins, async (req, res) => {
+  await db.delete(reminders);
+  changed(null);
+  res.json({ ok: true });
+});
+
 remindersRouter.delete("/:id", admins, async (req, res) => {
   const current = await find(req.params.id);
   await db.delete(reminders).where(eq(reminders.id, current.id));

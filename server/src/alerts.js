@@ -36,7 +36,7 @@ import {
   users,
 } from "./db/schema.js";
 import { requireRole } from "./auth.js";
-import { STAFF } from "./permissions.js";
+import { ADMINS, STAFF } from "./permissions.js";
 import { BadInput } from "./validate.js";
 import { getSla } from "./sla.js";
 import { recordEvent } from "./activity.js";
@@ -189,6 +189,16 @@ export async function makeTicket(alert, { actor = null, departmentId = null, aut
 // ---------- The Alerts page (everyone on staff) ----------
 
 alertsRouter.use(requireRole(...STAFF));
+
+// Clear the whole page: delete every alert and its history. Admins and
+// the Super Admin only. (alert_events are removed too — they cascade,
+// see schema.js.) A problem that's still happening raises a fresh alert
+// the next time the system reports it.
+alertsRouter.delete("/", requireRole(...ADMINS), async (req, res) => {
+  await db.delete(alerts);
+  announce();
+  res.json({ ok: true });
+});
 
 const ms = (d) => d?.getTime() ?? null;
 
