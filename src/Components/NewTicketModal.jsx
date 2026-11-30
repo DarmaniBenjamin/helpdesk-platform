@@ -10,7 +10,7 @@ import {
   primaryButton,
   secondaryButton,
 } from "./formStyles";
-import { SLA_HOURS, PRIORITIES, DEPARTMENTS, HOUR } from "../data";
+import { SLA_HOURS, PRIORITIES, DEPARTMENTS, AGENTS, HOUR } from "../data";
 import useData from "../useData";
 import { api } from "../api";
 
@@ -166,6 +166,7 @@ export default function NewTicketModal({ onClose }) {
         dueBy: new Date(dueBy).getTime(),
         confirm: confirm && Boolean(customer.email),
         billInQuickbooks: Boolean(quickbooks?.connected) && bill,
+        assignee: form.get("assignee") || null,
       });
       document.activeElement?.blur();
       if (another) startAnother({ ticket, isNew }, customer);
@@ -396,6 +397,19 @@ export default function NewTicketModal({ onClose }) {
           {DEPARTMENTS.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className={labelClass}>
+        Assign to <span className="font-normal text-muted">(optional)</span>
+        <select name="assignee" className={`${inputClass} cursor-pointer`}>
+          <option value="">No one yet (use the assignment rules)</option>
+          {AGENTS.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+              {a.title ? ` · ${a.title}` : ""}
             </option>
           ))}
         </select>
