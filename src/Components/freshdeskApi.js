@@ -164,6 +164,49 @@ export async function testConnection(connection) {
   };
 }
 
+// Just the agents, each as { id, name, email } — for filling in names on
+// the People screen after an import that couldn't read the agent list.
+// Tries the whole list first; if that's not allowed (403) or missing
+// (404), it looks up the given IDs one by one instead, so a key that can
+// read a single agent still gets some names. `onProgress` gets a running
+// count. Throws the friendly "use an admin key" message if nothing reads.
+export async function fetchAgentNames(
+  connection,
+  ids = [],
+  { signal, onProgress } = {},
+) {
+  const normalize = (a) => ({
+    id: a.id,
+    name: a.contact?.name ?? a.name ?? "",
+    email: String(a.contact?.email ?? a.email ?? "").toLowerCase(),
+  });
+  try {
+    const all = await getAll(connection, "/agents", { signal });
+    return all.map(normalize);
+  } catch (err) {
+    if (err.name === "AbortError" || (err.status !== 403 && err.status !== 404))
+      throw err;
+    // Whole-list read not allowed/!found — fall back to one agent at a time.
+  }
+  const out = [];
+  let done = 0;
+  for (const id of ids) {
+    if (!/^\d+$/.test(String(id))) continue; // emails etc. aren't agent IDs
+    try {
+      out.push(normalize(await get(connection, `/agents/${id}`, { signal })));
+    } catch (err) {
+      if (err.name === "AbortError") throw err;
+      // 403/404 on one agent: skip it and keep going
+    }
+    onProgress?.(++done);
+  }
+  if (out.length === 0)
+    throw new Error(
+      "That API key isn't allowed to read agents. In Freshdesk, make the key's agent an Administrator with Global ticket access, or use an admin's API key.",
+    );
+  return out;
+}
+
 // Pulls companies, contacts, tickets, agents, groups and (optionally)
 // each ticket's notes and replies. `maxTickets` = how many of the newest tickets to get.
 // `onProgress` gets a short message to show while it works.
