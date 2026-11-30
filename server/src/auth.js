@@ -73,6 +73,7 @@ export async function publicUser(user, departmentIds) {
     status: user.status,
     customerId: user.customerId,
     maintenance: Boolean(user.maintenance), // see db/schema.js
+    freshdeskAgentId: user.freshdeskAgentId ?? null, // see db/schema.js
     departments,
     invitedAt: ms(user.invitedAt),
     joinedAt: ms(user.joinedAt),

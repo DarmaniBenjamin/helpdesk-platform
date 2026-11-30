@@ -589,6 +589,7 @@ export default function DataProvider({ children }) {
     replace,
     newReminders = [],
     onProgress,
+    peopleLinks = [],
   ) {
     const totals = {
       customers: { added: 0, updated: 0, skipped: 0 },
@@ -641,6 +642,20 @@ export default function DataProvider({ children }) {
       200,
       "reminders",
     );
+
+    // Remember which Freshdesk agent each matched person is, so a later
+    // import matches their tickets by ID with no name lookup.
+    if (peopleLinks.length > 0) {
+      try {
+        await api("/import/people", {
+          method: "POST",
+          body: { links: peopleLinks },
+        });
+        setTeam(await api("/team"));
+      } catch {
+        // Not fatal to the import — the tickets still came in.
+      }
+    }
 
     onProgress?.("Loading what was saved…");
     const [customerList, ticketList] = await Promise.all([

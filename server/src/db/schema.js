@@ -113,6 +113,11 @@ export const users = pgTable("users", {
   customerId: customerId("customer_id").references(() => customers.id, {
     onDelete: "cascade",
   }),
+  // Which Freshdesk agent this person was, remembered when a Freshdesk
+  // import matched them. Later imports use it to match their tickets by ID
+  // with no name lookup. Null for anyone who didn't come from Freshdesk.
+  // bigint because Freshdesk agent IDs are bigger than a normal integer.
+  freshdeskAgentId: bigint("freshdesk_agent_id", { mode: "number" }),
   invitedAt: time("invited_at"),
   joinedAt: time("joined_at"),
   lastActiveAt: time("last_active_at"),
