@@ -185,6 +185,16 @@ export default function QuickBooksIntegration() {
       )}
       {error && <Alert>{error}</Alert>}
 
+      {/* Why the last connect attempt didn't finish (stays until it works) */}
+      {!info?.connected && info?.connectError && (
+        <Alert>
+          The last attempt to connect didn't finish: {info.connectError}
+          {info.connectErrorAt
+            ? ` (${new Date(info.connectErrorAt).toLocaleString()})`
+            : ""}
+        </Alert>
+      )}
+
       {info?.connected && (
         <div className="flex flex-col gap-4 rounded-lg border border-line p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

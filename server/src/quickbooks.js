@@ -104,6 +104,9 @@ function publicSettings(q, req) {
     connectedBy: q.connectedBy ?? "",
     refreshExpiresAt: q.refreshExpiresAt ?? null,
     redirectUri: callbackUrl(req),
+    // Why the last connect attempt failed (shown on the card), and when
+    connectError: q.connectError ?? "",
+    connectErrorAt: q.connectErrorAt ?? null,
   };
 }
 
@@ -542,7 +545,19 @@ quickbooksRouter.post("/connect", admins, async (req, res) => {
   res.json({ url: url.toString() });
 });
 
-function back(res, message, ok) {
+// Send the person back to the Integrations page, and remember why it
+// failed so the card can show it (instead of it flashing by in the URL).
+async function back(res, message, ok) {
+  try {
+    const q = await load();
+    await save({
+      ...q,
+      connectError: ok ? null : message,
+      connectErrorAt: ok ? null : Date.now(),
+    });
+  } catch {
+    // showing the reason is best-effort — still send them back
+  }
   const params = new URLSearchParams({
     quickbooks: ok ? "connected" : "error",
     ...(ok ? {} : { why: message }),
@@ -589,6 +604,15 @@ quickbooksRouter.get("/callback", async (req, res) => {
     );
   try {
     const q = await load();
+    // Make a clear reason when the saved secret can't be unlocked (e.g. it
+    // was sealed with a key the server no longer has)
+    try {
+      unseal(q.clientSecret);
+    } catch {
+      throw new Error(
+        "Uplink couldn't unlock the saved Client Secret. Re-enter the Client ID and Client Secret, press Save the keys, then Connect again.",
+      );
+    }
     const json = await tokenRequest(q, {
       grant_type: "authorization_code",
       code: String(code),
@@ -596,6 +620,8 @@ quickbooksRouter.get("/callback", async (req, res) => {
     });
     const next = {
       ...q,
+      connectError: null,
+      connectErrorAt: null,
       realmId: String(realmId),
       refreshToken: seal(json.refresh_token),
       refreshExpiresAt:
@@ -618,9 +644,9 @@ quickbooksRouter.get("/callback", async (req, res) => {
     ).catch(() => null);
     if (info?.CompanyInfo?.CompanyName)
       await save({ ...next, companyName: info.CompanyInfo.CompanyName });
-    back(res, "", true);
+    await back(res, "", true);
   } catch (err) {
-    back(res, err.message, false);
+    await back(res, err.message, false);
   }
 });
 
