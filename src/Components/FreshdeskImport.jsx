@@ -37,6 +37,7 @@ import {
   mergeCustomers,
   mergeTickets,
 } from "./freshdeskMapping";
+import { fetchAgentNames } from "./freshdeskApi";
 import { downloadJson, readJsonFile } from "./backupUtils";
 import { STATUSES, PRIORITIES, findDepartment } from "../data";
 import useData from "../useData";
@@ -266,6 +267,108 @@ function PeopleTable({ agents, choices, onChange, team }) {
   );
 }
 
+// Shown above the People list when some agents came through as a bare ID
+// (the import couldn't read Freshdesk's agent list). Enter an admin API
+// key and it fetches the names/emails for those IDs, so they match your
+// team automatically — no hunting for who each ID is.
+function GetAgentNames({ domain, missingIds, onAgents }) {
+  const [open, setOpen] = useState(false);
+  const [apiKey, setApiKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [progress, setProgress] = useState(0);
+  const [done, setDone] = useState(null);
+
+  async function fetch() {
+    setBusy(true);
+    setError("");
+    setDone(null);
+    setProgress(0);
+    try {
+      const agents = await fetchAgentNames(
+        { domain, apiKey: apiKey.trim() },
+        missingIds,
+        { onProgress: setProgress },
+      );
+      const named = agents.filter((a) => a.name || a.email).length;
+      onAgents(agents);
+      setDone(
+        named > 0
+          ? `Got ${named} name${named === 1 ? "" : "s"} — matched below where the email or name lines up.`
+          : "Freshdesk returned no names for those IDs.",
+      );
+      setApiKey("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open)
+    return (
+      <div className="mb-3 flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <span className="text-amber-800">
+          Some agents came through as an ID only — the import couldn't read
+          Freshdesk's agent list. Fetch their names to match them
+          automatically.
+        </span>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={`${secondaryButton} shrink-0`}
+        >
+          Get agent names
+        </button>
+      </div>
+    );
+
+  return (
+    <div className="mb-3 flex flex-col gap-3 rounded-lg border border-line p-3">
+      <p className="text-sm text-muted">
+        Uses your Freshdesk address{" "}
+        <span className="font-medium text-ink">{domain || "(not set)"}</span>.
+        Paste an API key whose agent is an Administrator (Profile settings → API
+        key in Freshdesk). The key is used once and never saved.
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <input
+          type="password"
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
+          placeholder="Freshdesk API key"
+          autoComplete="off"
+          className={`${inputClass} font-mono sm:flex-1`}
+        />
+        <button
+          type="button"
+          onClick={fetch}
+          disabled={busy || !apiKey.trim() || !domain}
+          className={`${primaryButton} shrink-0 disabled:cursor-not-allowed disabled:opacity-50`}
+        >
+          {busy
+            ? progress
+              ? `Looking up… (${progress})`
+              : "Fetching…"
+            : "Fetch names"}
+        </button>
+      </div>
+      {error && (
+        <p className="flex items-start gap-2 text-sm text-red-600">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          {error}
+        </p>
+      )}
+      {done && (
+        <p className="flex items-start gap-2 text-sm text-emerald-700">
+          <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" />
+          {done}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // Each Freshdesk group with tickets in this import, and which of your
 // departments it is
 function TeamsTable({ groups, choices, onChange, departments }) {
@@ -377,7 +480,8 @@ function TicketList({ tickets, team }) {
 // ---------- The page section ----------
 
 export default function FreshdeskImport() {
-  const { customers, tickets, team, departments, saveImport } = useData();
+  const { customers, tickets, team, departments, settings, saveImport } =
+    useData();
   const navigate = useNavigate();
   const fileInput = useRef(null);
 
@@ -476,6 +580,18 @@ export default function FreshdeskImport() {
     setSource(null);
     setResult(null);
     setFileError("");
+  }
+
+  // Fold freshly fetched agent names/emails into the import, so the People
+  // list below matches them to your team. Keeps any agent already there.
+  function addAgentNames(found) {
+    setSource((s) => {
+      if (!s) return s;
+      const byId = new Map((s.agents ?? []).map((a) => [String(a.id), a]));
+      for (const a of found)
+        byId.set(String(a.id), { ...byId.get(String(a.id)), ...a });
+      return { ...s, agents: [...byId.values()] };
+    });
   }
 
   // ----- Working out what the import will do -----
@@ -823,6 +939,15 @@ export default function FreshdeskImport() {
               title="People"
               action={<Users className="h-5 w-5 text-muted" />}
             >
+              {matching.agents.some((a) => !a.name) && (
+                <GetAgentNames
+                  domain={settings?.freshdesk?.domain}
+                  missingIds={matching.agents
+                    .filter((a) => !a.name)
+                    .map((a) => a.key)}
+                  onAgents={addAgentNames}
+                />
+              )}
               <PeopleTable
                 agents={matching.agents}
                 choices={matching.people}
