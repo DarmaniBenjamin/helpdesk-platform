@@ -441,6 +441,9 @@ ticketsRouter.post("/", requireAuth, async (req, res) => {
       customerId: customer.id,
       priority,
       departmentId: await cleanDepartment(req.body?.department),
+      // Who it's for, if the Admin picked someone (else the assignment
+      // rules decide, as before)
+      assigneeId: await cleanAssignee(req.body?.assignee),
       dueBy: req.body?.dueBy
         ? cleanDate(req.body.dueBy)
         : new Date(now.getTime() + SLA_HOURS[priority].resolve * HOUR),
@@ -503,6 +506,10 @@ ticketsRouter.post("/", requireAuth, async (req, res) => {
   // Assignment rules and "A new ticket is created" automations
   await afterTicketEvent(created.id, "created");
   onTicketCreated(created, authorName, req.user);
+  // If the Admin picked who it's for, tell that agent (the rules don't
+  // override a ticket that's already assigned)
+  if (created.assigneeId)
+    onTicketAssigned(created, created.assigneeId, req.user);
   // "We got your request #123" to the customer (email.js). From the
   // portal: when switched on in Integrations → Email. Made by the team:
   // only if "Email them a confirmation" was ticked in Add Ticket.
@@ -601,6 +608,8 @@ ticketsRouter.patch("/:id", requireAuth, async (req, res) => {
           field === "assigneeId" || field === "status"
             ? [ticket.assigneeId]
             : [],
+        // Billing in QuickBooks is an Admin's housekeeping — notify no one
+        silent: field === "billInQuickbooks",
         at: now,
       });
     }

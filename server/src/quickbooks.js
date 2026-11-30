@@ -396,6 +396,8 @@ export async function makeDraftInvoice(ticketId, actor = null) {
       actor: actor ?? { id: null, name: "QuickBooks" },
       type: "quickbooks",
       body: `made draft invoice ${inv.DocNumber ?? inv.Id} in QuickBooks`,
+      // On the ticket, but no notification — it's billing housekeeping
+      silent: true,
     });
     sendToEveryone("changed", {
       resource: "tickets",

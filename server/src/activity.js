@@ -28,6 +28,9 @@ export async function recordEvent({
   alsoTell = [],
   at = new Date(),
   tx = db,
+  // Record it on the ticket, but tell no one (e.g. the QuickBooks billing
+  // flag: it shows on the ticket, but nobody needs a notification for it)
+  silent = false,
 }) {
   await tx.insert(messages).values({
     ticketId: ticket.id,
@@ -39,6 +42,7 @@ export async function recordEvent({
     createdAt: at,
   });
 
+  if (silent) return;
   // A new ticket: the Admins already get "New ticket" (notify.js)
   if (type === "created") return;
 
