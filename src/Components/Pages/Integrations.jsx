@@ -4,7 +4,9 @@ import { copyText } from "../copyText";
 import IntegrationCard from "../IntegrationCard";
 import BackupAlerts from "../BackupAlerts";
 import EmailIntegration from "../EmailIntegration";
-import PhoneIntegration from "../PhoneIntegration";
+// Phone (PBX) hidden for now — card off the list, code and /api/phone route
+// left in place. To bring it back: restore the import and <PhoneIntegration />.
+// import PhoneIntegration from "../PhoneIntegration";
 import QuickBooksIntegration from "../QuickBooksIntegration";
 import WhatsAppIntegration from "../WhatsAppIntegration";
 import MyIntegrations from "../MyIntegrations";
@@ -182,7 +184,7 @@ export default function Integrations() {
       <WebsiteForm />
       <EmailIntegration />
       <WhatsAppIntegration />
-      <PhoneIntegration />
+      {/* <PhoneIntegration /> — hidden for now (see note at the import) */}
       <QuickBooksIntegration />
       <BackupAlerts />
     </div>
