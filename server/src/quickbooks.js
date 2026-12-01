@@ -420,6 +420,23 @@ export async function makeDraftInvoice(ticketId, actor = null) {
   }
 }
 
+// Make the draft invoice now, but only if QuickBooks is connected — used
+// the moment a ticket is marked to bill, so it bills straight away instead
+// of waiting for the ticket to be closed (the job may already be done and
+// just not marked closed yet). If QuickBooks isn't connected, it leaves
+// the ticket as-is: it still shows as waiting on the invoices page and
+// bills once connected or when closed. Never throws — a real QuickBooks
+// error is recorded on the ticket (qboError) by makeDraftInvoice.
+export async function billIfConnected(ticketId, actor = null) {
+  const q = await load();
+  if (!q.realmId) return null; // not connected — leave it for later
+  try {
+    return await makeDraftInvoice(ticketId, actor);
+  } catch {
+    return null; // qboError is already stored; don't fail the caller
+  }
+}
+
 // Delete the QuickBooks invoice tied to a ticket, if there is one and
 // we're connected. Called when a ticket is deleted, so its draft invoice
 // doesn't linger in QuickBooks. Best-effort: if the invoice is already

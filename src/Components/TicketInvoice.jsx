@@ -150,9 +150,9 @@ export default function TicketInvoice({ ticket }) {
       ) : ticket.billInQuickbooks ? (
         <div className="mt-1 flex flex-col gap-1.5">
           <p className="text-xs text-muted">
-            {ticket.status === "closed"
-              ? "Closed: the draft invoice is being made (within a minute or two)."
-              : "A draft invoice is made in QuickBooks when the ticket is closed."}
+            {connected
+              ? "The draft invoice is being made in QuickBooks now."
+              : "It'll be billed as a draft in QuickBooks once it's connected."}
           </p>
           {isAdmin && connected && (
             <button
