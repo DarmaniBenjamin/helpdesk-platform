@@ -37,9 +37,9 @@ const GROUPS = [
   },
   {
     key: "pending",
-    title: "Being made",
+    title: "Waiting to bill",
     blurb:
-      "The ticket is closed and marked to bill. The draft is made within a minute or two.",
+      "Marked to bill, but no draft in QuickBooks yet — usually because QuickBooks isn't connected. It bills as soon as it's connected.",
     icon: Clock,
     tone: "text-muted",
   },
@@ -199,9 +199,9 @@ export default function QuickBooksInvoices() {
           QuickBooks invoices
         </h1>
         <p className="mt-1 text-sm text-muted">
-          Every ticket marked "Bill in QuickBooks". When one is closed a draft
-          invoice is made here — open it, add the hours and prices, and send it
-          from QuickBooks.
+          Every ticket marked "Bill in QuickBooks". A draft invoice is made here
+          as soon as it's marked (no need to wait for it to close) — open it,
+          add the hours and prices, and send it from QuickBooks.
         </p>
       </div>
 
@@ -231,8 +231,8 @@ export default function QuickBooksInvoices() {
           <Receipt className="h-8 w-8 text-muted" />
           <p className="font-medium">No tickets billed to QuickBooks yet</p>
           <p className="text-sm text-muted">
-            Tick "Bill in QuickBooks" on a ticket. When it's closed, its draft
-            invoice shows up here.
+            Tick "Bill in QuickBooks" on a ticket and its draft invoice shows up
+            here right away.
           </p>
         </div>
       )}

@@ -40,7 +40,7 @@ import {
 } from "./attachments.js";
 import { canSendEmail, confirmNewTicket } from "./email.js";
 import { siteAddress } from "./notices.js";
-import { deleteTicketInvoice } from "./quickbooks.js";
+import { billIfConnected, deleteTicketInvoice } from "./quickbooks.js";
 
 export const ticketsRouter = Router();
 
@@ -511,6 +511,9 @@ ticketsRouter.post("/", requireAuth, async (req, res) => {
   // override a ticket that's already assigned)
   if (created.assigneeId)
     onTicketAssigned(created, created.assigneeId, req.user);
+  // Marked to bill: make the draft invoice now if QuickBooks is connected,
+  // rather than waiting for the ticket to be closed (quickbooks.js).
+  if (created.billInQuickbooks) await billIfConnected(created.id, req.user);
   // "We got your request #123" to the customer (email.js). From the
   // portal: when switched on in Integrations → Email. Made by the team:
   // only if "Email them a confirmation" was ticked in Add Ticket.
@@ -619,6 +622,10 @@ ticketsRouter.patch("/:id", requireAuth, async (req, res) => {
     // "The status changes to" automations
     if (changes.status)
       await afterTicketEvent(ticket.id, "statusChanged", changes.status);
+    // Just marked to bill: make the draft invoice now if QuickBooks is
+    // connected, instead of waiting for the ticket to be closed.
+    if (changes.billInQuickbooks === true)
+      await billIfConnected(ticket.id, req.user);
   }
   res.json(await loadTicket(ticket.id, req.user));
 });
