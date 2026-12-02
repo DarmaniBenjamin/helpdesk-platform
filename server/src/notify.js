@@ -329,7 +329,11 @@ const TOO_OLD = 24 * HOUR;
 
 async function checkDueTimes() {
   const now = new Date();
-  const open = notInArray(tickets.status, ["resolved", "closed"]);
+  // Still open and not deleted (trash) — due-soon and overdue both use this
+  const open = and(
+    notInArray(tickets.status, ["resolved", "closed"]),
+    isNull(tickets.deletedAt),
+  );
   const pick = {
     id: tickets.id,
     subject: tickets.subject,

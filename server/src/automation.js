@@ -20,7 +20,7 @@
 //
 // Everything they do is recorded with the rule's or automation's name,
 // so it's always clear what happened (see activity.js).
-import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "./db/index.js";
 import {
   automations,
@@ -459,7 +459,9 @@ async function checkTimeBased() {
   const list = await db
     .select()
     .from(tickets)
-    .where(notInArray(tickets.status, ["closed"]));
+    .where(
+      and(notInArray(tickets.status, ["closed"]), isNull(tickets.deletedAt)),
+    );
   const last = await lastMessages(list.map((t) => t.id));
   const now = new Date();
 

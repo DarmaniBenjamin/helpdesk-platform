@@ -16,6 +16,7 @@ import {
   Siren,
   BellRing,
   Receipt,
+  Trash2,
 } from "lucide-react";
 import { can } from "./teamRoles";
 
@@ -69,6 +70,12 @@ export const moreLinks = [
     path: "/quickbooks-invoices",
     icon: Receipt,
     permission: "integrations",
+  },
+  {
+    label: "Deleted tickets",
+    path: "/deleted-tickets",
+    icon: Trash2,
+    permission: "deleteTickets",
   },
   {
     label: "Maintenance",

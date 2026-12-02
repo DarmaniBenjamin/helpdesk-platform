@@ -8,7 +8,17 @@
 //   for the team, see backupAlerts.js). They can send requests, reply, mark a ticket fixed,
 //   and rate it once it's finished.
 import { Router } from "express";
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+} from "drizzle-orm";
 import { db } from "./db/index.js";
 import {
   tickets,
@@ -45,6 +55,7 @@ import { billIfConnected, deleteTicketInvoice } from "./quickbooks.js";
 export const ticketsRouter = Router();
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 // Same as the front end's src/data.js
 const STATUSES = {
@@ -91,7 +102,8 @@ async function loadTickets(where, viewer, { withMessages = true } = {}) {
     .from(tickets)
     .innerJoin(customers, eq(tickets.customerId, customers.id))
     .leftJoin(users, eq(tickets.reviewedById, users.id))
-    .where(where)
+    // Deleted (trashed) tickets are hidden everywhere until restored
+    .where(where ? and(isNull(tickets.deletedAt), where) : isNull(tickets.deletedAt))
     .orderBy(desc(tickets.createdAt));
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.ticket.id);
@@ -251,7 +263,7 @@ async function findTicket(id, viewer) {
   const [ticket] = await db
     .select()
     .from(tickets)
-    .where(eq(tickets.id, Number(id) || 0));
+    .where(and(eq(tickets.id, Number(id) || 0), isNull(tickets.deletedAt)));
   if (
     !ticket ||
     (!isStaff(viewer) &&
@@ -401,6 +413,37 @@ ticketsRouter.get("/", requireAuth, async (req, res) => {
       ),
       req.user,
     ),
+  );
+});
+
+// The trash: tickets an Admin deleted in the last week, newest first, with
+// how long until each is removed for good. Defined before "/:id" so the
+// word "deleted" isn't read as a ticket id.
+ticketsRouter.get("/deleted", requireRole(...ADMINS), async (req, res) => {
+  const rows = await db
+    .select({
+      id: tickets.id,
+      subject: tickets.subject,
+      status: tickets.status,
+      deletedAt: tickets.deletedAt,
+      deletedByName: tickets.deletedByName,
+      customerName: customers.name,
+      customerCompany: customers.company,
+    })
+    .from(tickets)
+    .leftJoin(customers, eq(tickets.customerId, customers.id))
+    .where(isNotNull(tickets.deletedAt))
+    .orderBy(desc(tickets.deletedAt));
+  res.json(
+    rows.map((r) => ({
+      id: r.id,
+      subject: r.subject,
+      status: r.status,
+      customer: r.customerCompany || r.customerName || "",
+      deletedAt: r.deletedAt ? r.deletedAt.getTime() : null,
+      deletedBy: r.deletedByName ?? "",
+      purgeAt: r.deletedAt ? r.deletedAt.getTime() + TRASH_DAYS * DAY : null,
+    })),
   );
 });
 
@@ -844,26 +887,62 @@ ticketsRouter.post("/:id/review", requireRole(...ADMINS), async (req, res) => {
 // just stop linking to it. Admins and the Super Admin only.
 ticketsRouter.delete("/:id", requireRole(...ADMINS), async (req, res) => {
   const ticket = await findTicket(req.params.id, req.user);
-  // If it was billed in QuickBooks, try to delete that draft invoice there
-  // too — but never let a QuickBooks problem trap the ticket here. The
-  // helpdesk ticket is always removed; a QuickBooks failure is reported so
-  // the invoice can be removed in QuickBooks by hand.
-  let quickbooks = null;
-  try {
-    await deleteTicketInvoice(ticket);
-  } catch (err) {
-    quickbooks = String(err.message ?? err).slice(0, 300);
-  }
-  // Its files are removed from the uploads folder too. Messages and
-  // file records are deleted with it (set up in the database tables).
-  const fileKeys = await filesOfTicket(ticket.id);
-  await db.delete(tickets).where(eq(tickets.id, ticket.id));
-  removeFiles(fileKeys);
-  // New tickets get the highest number + 1 (the database does this:
-  // next_ticket_id(), migration 0015), so deleting the newest ticket frees
-  // its number again: deleting #3 of #1-#3 means the next ticket is #3.
-  res.json({ ok: true, quickbooks });
+  // Soft delete: it's hidden everywhere but kept for a week on the Deleted
+  // tickets page so an Admin can restore it. Its messages, files and
+  // QuickBooks invoice are left untouched until it's purged for good
+  // (purgeDeletedTickets, below). findTicket only returns live tickets, so
+  // deleting an already-deleted one 404s.
+  await db
+    .update(tickets)
+    .set({ deletedAt: new Date(), deletedByName: req.user.name })
+    .where(eq(tickets.id, ticket.id));
+  res.json({ ok: true });
 });
+
+// Put a deleted ticket back. Everything was kept, so it returns exactly as
+// it was.
+ticketsRouter.post("/:id/restore", requireRole(...ADMINS), async (req, res) => {
+  const [ticket] = await db
+    .select()
+    .from(tickets)
+    .where(and(eq(tickets.id, Number(req.params.id) || 0), isNotNull(tickets.deletedAt)));
+  if (!ticket) throw new BadInput("That deleted ticket doesn't exist.", 404);
+  await db
+    .update(tickets)
+    .set({ deletedAt: null, deletedByName: null })
+    .where(eq(tickets.id, ticket.id));
+  res.json(await loadTicket(ticket.id, req.user));
+});
+
+// Remove for good every ticket that's been in the trash longer than a
+// week: its QuickBooks invoice (best-effort), its files, then the row
+// (messages and file records go with it — cascade, db/schema.js).
+const TRASH_DAYS = 7;
+export async function purgeDeletedTickets() {
+  const cutoff = new Date(Date.now() - TRASH_DAYS * DAY);
+  const due = await db
+    .select()
+    .from(tickets)
+    .where(and(isNotNull(tickets.deletedAt), lt(tickets.deletedAt, cutoff)))
+    .limit(50);
+  for (const ticket of due) {
+    try {
+      await deleteTicketInvoice(ticket);
+    } catch {
+      // QuickBooks not reachable — remove the ticket anyway
+    }
+    const fileKeys = await filesOfTicket(ticket.id);
+    await db.delete(tickets).where(eq(tickets.id, ticket.id));
+    removeFiles(fileKeys);
+  }
+  return due.length;
+}
+
+export function startTrashPurge() {
+  const run = () => purgeDeletedTickets().catch(() => {});
+  setTimeout(run, 40 * 1000).unref();
+  setInterval(run, HOUR).unref();
+}
 
 // Used when someone leaves the team: their unfinished tickets become
 // unassigned, with a record on each saying why

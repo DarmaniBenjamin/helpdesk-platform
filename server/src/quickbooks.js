@@ -485,6 +485,7 @@ async function invoiceClosedTickets() {
           eq(tickets.billInQuickbooks, true),
           isNull(tickets.qboInvoiceId),
           isNull(tickets.qboError),
+          isNull(tickets.deletedAt), // not deleted (trash)
           gt(tickets.closedAt, new Date(q.since)),
         ),
       )
@@ -786,7 +787,7 @@ quickbooksRouter.get("/invoices", admins, async (req, res) => {
     })
     .from(tickets)
     .leftJoin(customers, eq(customers.id, tickets.customerId))
-    .where(eq(tickets.billInQuickbooks, true))
+    .where(and(eq(tickets.billInQuickbooks, true), isNull(tickets.deletedAt)))
     .orderBy(desc(tickets.id));
 
   const q = await load();

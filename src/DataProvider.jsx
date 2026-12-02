@@ -1054,6 +1054,12 @@ export default function DataProvider({ children }) {
     );
   }
 
+  // Put a deleted ticket back (from the Deleted tickets page). It returns
+  // exactly as it was, so drop it back into the list.
+  async function restoreTicket(id) {
+    return showTicket(await api(`/tickets/${id}/restore`, { method: "POST" }));
+  }
+
   return (
     <DataContext.Provider
       value={{
@@ -1069,6 +1075,7 @@ export default function DataProvider({ children }) {
         addTicket,
         updateTicket,
         deleteTicket,
+        restoreTicket,
         addMessage,
         deleteNote,
         addCustomer,

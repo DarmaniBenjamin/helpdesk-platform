@@ -197,10 +197,17 @@ export const tickets = pgTable(
     // is only sent once. Cleared when the due date changes.
     dueSoonNotifiedAt: time("due_soon_notified_at"),
     overdueNotifiedAt: time("overdue_notified_at"),
+    // Soft delete (the "Deleted tickets" trash, tickets.js): when an Admin
+    // deleted it and who. Deleted tickets are hidden everywhere but kept
+    // for a week so they can be restored, then purged for good (jobs). Null
+    // for a live ticket.
+    deletedAt: time("deleted_at"),
+    deletedByName: text("deleted_by_name"),
   },
   (t) => [
     index("tickets_status_idx").on(t.status),
     index("tickets_customer_idx").on(t.customerId),
+    index("tickets_deleted_idx").on(t.deletedAt),
     index("tickets_assignee_idx").on(t.assigneeId),
   ],
 );

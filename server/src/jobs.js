@@ -220,7 +220,7 @@ jobsRouter.post("/", async (req, res) => {
     const [t] = await db
       .select({ id: tickets.id, customerId: tickets.customerId })
       .from(tickets)
-      .where(eq(tickets.id, Number(b.ticketId)));
+      .where(and(eq(tickets.id, Number(b.ticketId)), isNull(tickets.deletedAt)));
     if (!t) throw new BadInput("That ticket isn't there anymore.");
     ticketId = t.id;
     customerId ??= t.customerId;

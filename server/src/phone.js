@@ -55,7 +55,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { Router } from "express";
 import multer from "multer";
-import { and, desc, eq, gt, inArray, notInArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 import { db } from "./db/index.js";
 import { phoneCalls, settings, tickets, users } from "./db/schema.js";
 import { requireRole } from "./auth.js";
@@ -199,6 +199,7 @@ async function recentPhoneTicket(customerId) {
         eq(tickets.customerId, customerId),
         eq(tickets.source, "phone"),
         inArray(tickets.status, UNFINISHED),
+        isNull(tickets.deletedAt),
         gt(tickets.createdAt, new Date(Date.now() - 2 * DAY)),
       ),
     )
@@ -216,6 +217,7 @@ async function latestOpenTicket(customerId) {
       and(
         eq(tickets.customerId, customerId),
         notInArray(tickets.status, ["resolved", "closed"]),
+        isNull(tickets.deletedAt),
       ),
     )
     .orderBy(desc(tickets.updatedAt))

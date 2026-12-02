@@ -288,6 +288,7 @@ async function askForFeedback() {
           inArray(tickets.status, ["resolved", "closed"]),
           isNull(tickets.feedbackRating),
           isNull(tickets.feedbackRequestedAt),
+          isNull(tickets.deletedAt), // not deleted (trash)
           // Backup alerts are for the team, not something to rate
           ne(tickets.source, "backup"),
           or(gt(tickets.resolvedAt, after), gt(tickets.closedAt, after)),
