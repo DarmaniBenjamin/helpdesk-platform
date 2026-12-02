@@ -12,6 +12,7 @@ export default function IntegrationCard({
   iconClass = "bg-brand/10 text-brand",
   title,
   on,
+  status,
   defaultOpen = false,
   children,
 }) {
@@ -35,7 +36,7 @@ export default function IntegrationCard({
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
           {title}
         </h2>
-        <OnOffPill on={on} />
+        <OnOffPill on={on} status={status} />
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
         />
