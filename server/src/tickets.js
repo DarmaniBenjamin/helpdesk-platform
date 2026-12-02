@@ -512,8 +512,12 @@ ticketsRouter.post("/", requireAuth, async (req, res) => {
   if (created.assigneeId)
     onTicketAssigned(created, created.assigneeId, req.user);
   // Marked to bill: make the draft invoice now if QuickBooks is connected,
-  // rather than waiting for the ticket to be closed (quickbooks.js).
-  if (created.billInQuickbooks) await billIfConnected(created.id, req.user);
+  // rather than waiting for the ticket to be closed (quickbooks.js). Done
+  // in the background so a slow or failing QuickBooks never holds up (or
+  // breaks) creating the ticket — the flag is already saved, and the
+  // invoices page / ticket refresh via the "changed" event once it's made.
+  if (created.billInQuickbooks)
+    billIfConnected(created.id, req.user).catch(() => {});
   // "We got your request #123" to the customer (email.js). From the
   // portal: when switched on in Integrations → Email. Made by the team:
   // only if "Email them a confirmation" was ticked in Add Ticket.
@@ -623,9 +627,12 @@ ticketsRouter.patch("/:id", requireAuth, async (req, res) => {
     if (changes.status)
       await afterTicketEvent(ticket.id, "statusChanged", changes.status);
     // Just marked to bill: make the draft invoice now if QuickBooks is
-    // connected, instead of waiting for the ticket to be closed.
+    // connected, instead of waiting for the ticket to be closed. In the
+    // background — the flag is already saved, so a slow or failing
+    // QuickBooks never holds up or undoes turning billing on. The invoice
+    // shows once it's made (the "changed" event refreshes the page).
     if (changes.billInQuickbooks === true)
-      await billIfConnected(ticket.id, req.user);
+      billIfConnected(ticket.id, req.user).catch(() => {});
   }
   res.json(await loadTicket(ticket.id, req.user));
 });
@@ -837,9 +844,16 @@ ticketsRouter.post("/:id/review", requireRole(...ADMINS), async (req, res) => {
 // just stop linking to it. Admins and the Super Admin only.
 ticketsRouter.delete("/:id", requireRole(...ADMINS), async (req, res) => {
   const ticket = await findTicket(req.params.id, req.user);
-  // If it was billed in QuickBooks, delete that draft invoice there too,
-  // before we drop the ticket — so a failure leaves the ticket intact.
-  await deleteTicketInvoice(ticket);
+  // If it was billed in QuickBooks, try to delete that draft invoice there
+  // too — but never let a QuickBooks problem trap the ticket here. The
+  // helpdesk ticket is always removed; a QuickBooks failure is reported so
+  // the invoice can be removed in QuickBooks by hand.
+  let quickbooks = null;
+  try {
+    await deleteTicketInvoice(ticket);
+  } catch (err) {
+    quickbooks = String(err.message ?? err).slice(0, 300);
+  }
   // Its files are removed from the uploads folder too. Messages and
   // file records are deleted with it (set up in the database tables).
   const fileKeys = await filesOfTicket(ticket.id);
@@ -848,7 +862,7 @@ ticketsRouter.delete("/:id", requireRole(...ADMINS), async (req, res) => {
   // New tickets get the highest number + 1 (the database does this:
   // next_ticket_id(), migration 0015), so deleting the newest ticket frees
   // its number again: deleting #3 of #1-#3 means the next ticket is #3.
-  res.json({ ok: true });
+  res.json({ ok: true, quickbooks });
 });
 
 // Used when someone leaves the team: their unfinished tickets become

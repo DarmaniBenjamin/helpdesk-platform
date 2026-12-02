@@ -97,7 +97,13 @@ function Row({ row, onDelete }) {
     setBusy(true);
     setError("");
     try {
-      await api(`/tickets/${row.ticketId}`, { method: "DELETE" });
+      const r = await api(`/tickets/${row.ticketId}`, { method: "DELETE" });
+      // The ticket is always removed here; QuickBooks may not have been
+      // reachable to delete the invoice there — tell them if so.
+      if (r?.quickbooks)
+        window.alert(
+          `Ticket #${row.ticketId} was deleted from the helpdesk, but its invoice couldn't be deleted in QuickBooks (${r.quickbooks}). Delete it in QuickBooks when it's back.`,
+        );
       onDelete(row.ticketId);
     } catch (err) {
       setError(err.message);

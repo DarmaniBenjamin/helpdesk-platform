@@ -428,12 +428,12 @@ export async function makeDraftInvoice(ticketId, actor = null) {
 // bills once connected or when closed. Never throws — a real QuickBooks
 // error is recorded on the ticket (qboError) by makeDraftInvoice.
 export async function billIfConnected(ticketId, actor = null) {
-  const q = await load();
-  if (!q.realmId) return null; // not connected — leave it for later
   try {
+    const q = await load();
+    if (!q.realmId) return null; // not connected — leave it for later
     return await makeDraftInvoice(ticketId, actor);
   } catch {
-    return null; // qboError is already stored; don't fail the caller
+    return null; // qboError is already stored; never throw to the caller
   }
 }
 
