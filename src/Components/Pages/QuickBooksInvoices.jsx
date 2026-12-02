@@ -91,18 +91,21 @@ function Row({ row, onDelete }) {
   async function remove() {
     const inQb = Boolean(row.invoice?.link || row.invoice?.number);
     const warning = inQb
-      ? `Delete ticket #${row.ticketId} and its QuickBooks invoice?\n\nThis removes the ticket from the helpdesk and deletes the invoice in QuickBooks. This can't be undone.`
-      : `Delete ticket #${row.ticketId}?\n\nThis removes it from the helpdesk and can't be undone.`;
+      ? `Remove the QuickBooks invoice for ticket #${row.ticketId}?\n\nThis deletes the draft invoice in QuickBooks and takes the ticket off the billing list. The ticket itself stays in the helpdesk — tick "Bill in QuickBooks" on it again to make a fresh invoice.`
+      : `Take ticket #${row.ticketId} off the billing list?\n\nIt won't be billed in QuickBooks. The ticket itself stays in the helpdesk — tick "Bill in QuickBooks" on it again to bill it.`;
     if (!window.confirm(warning)) return;
     setBusy(true);
     setError("");
     try {
-      const r = await api(`/tickets/${row.ticketId}`, { method: "DELETE" });
-      // The ticket is always removed here; QuickBooks may not have been
-      // reachable to delete the invoice there — tell them if so.
+      // Removes only the invoice and unticks billing — keeps the ticket.
+      const r = await api(`/tickets/${row.ticketId}/quickbooks`, {
+        method: "DELETE",
+      });
+      // The ticket is always kept; QuickBooks may not have been reachable
+      // to delete the invoice there — tell them if so.
       if (r?.quickbooks)
         window.alert(
-          `Ticket #${row.ticketId} was deleted from the helpdesk, but its invoice couldn't be deleted in QuickBooks (${r.quickbooks}). Delete it in QuickBooks when it's back.`,
+          `Ticket #${row.ticketId} was taken off billing, but its invoice couldn't be deleted in QuickBooks (${r.quickbooks}). Delete it in QuickBooks when it's back.`,
         );
       onDelete(row.ticketId);
     } catch (err) {
@@ -160,12 +163,12 @@ function Row({ row, onDelete }) {
           type="button"
           onClick={remove}
           disabled={busy}
-          title="Delete ticket and its QuickBooks invoice"
-          aria-label={`Delete ticket #${row.ticketId}`}
+          title="Remove the QuickBooks invoice (the ticket stays)"
+          aria-label={`Remove the QuickBooks invoice for ticket #${row.ticketId}`}
           className="flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Trash2 className="h-4 w-4" />
-          {busy ? "Deleting…" : "Delete"}
+          {busy ? "Removing…" : "Remove invoice"}
         </button>
       </div>
       {error && (
