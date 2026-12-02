@@ -45,6 +45,7 @@ const ComingSoon = lazy(() => import("./Components/Pages/ComingSoon"));
 const Maintenance = lazy(() => import("./Components/Pages/Maintenance"));
 const Alerts = lazy(() => import("./Components/Pages/Alerts"));
 const Reminders = lazy(() => import("./Components/Pages/Reminders"));
+const DeletedTickets = lazy(() => import("./Components/Pages/DeletedTickets"));
 const QuickBooksInvoices = lazy(
   () => import("./Components/Pages/QuickBooksInvoices"),
 );
@@ -107,6 +108,7 @@ export default function App() {
               path="/quickbooks-invoices"
               element={<QuickBooksInvoices />}
             />
+            <Route path="/deleted-tickets" element={<DeletedTickets />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/tickets/:id" element={<TicketDetail />} />

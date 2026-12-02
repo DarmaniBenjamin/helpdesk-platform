@@ -2,7 +2,7 @@
 // written by hand or saved straight from a ticket's internal note.
 // All staff can use, add, edit and delete them; customers never see them.
 import { Router } from "express";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "./db/index.js";
 import { answers, departments, tickets } from "./db/schema.js";
 import { requireRole } from "./auth.js";
@@ -72,8 +72,8 @@ async function cleanTicket(value) {
   const [t] = await db
     .select({ id: tickets.id })
     .from(tickets)
-    .where(eq(tickets.id, Number(value) || 0));
-  return t ? t.id : null; // a ticket that's gone just isn't linked
+    .where(and(eq(tickets.id, Number(value) || 0), isNull(tickets.deletedAt)));
+  return t ? t.id : null; // a ticket that's gone (or deleted) isn't linked
 }
 
 // Checks the fields that were sent. `partial` = only what's there

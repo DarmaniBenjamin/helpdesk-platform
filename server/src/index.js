@@ -22,7 +22,7 @@ import {
   departmentsRouter,
 } from "./team.js";
 import { customersRouter } from "./customers.js";
-import { ticketsRouter } from "./tickets.js";
+import { ticketsRouter, startTrashPurge } from "./tickets.js";
 import { answersRouter } from "./answers.js";
 import { rulesRouter, automationsRouter, settingsRouter } from "./setup.js";
 import { importRouter } from "./import.js";
@@ -432,6 +432,7 @@ app.listen(...target, () => {
   startJobReminders();
   // Every minute: draft QuickBooks invoices for billable tickets just closed
   startQuickbooksInvoices();
+  startTrashPurge();
   startReminders();
   // Every minute: a copy to the cloud if anything changed (offsite.js)
   startOffsiteCopies();

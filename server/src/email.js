@@ -72,7 +72,7 @@ import { Router } from "express";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { ImapFlow } from "imapflow";
 import nodemailer from "nodemailer";
 import { simpleParser } from "mailparser";
@@ -638,7 +638,11 @@ async function receiveEmail(box, source, { force = false } = {}) {
         .select()
         .from(tickets)
         .where(
-          and(eq(tickets.id, number), eq(tickets.customerId, customer.id)),
+          and(
+            eq(tickets.id, number),
+            eq(tickets.customerId, customer.id),
+            isNull(tickets.deletedAt),
+          ),
         );
       ticket = row ?? null;
     }
