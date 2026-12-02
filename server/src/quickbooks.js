@@ -912,3 +912,43 @@ ticketInvoiceRouter.post("/", requireRole(...ADMINS), async (req, res) => {
     },
   });
 });
+
+// Remove just the QuickBooks invoice for this ticket — the ticket itself
+// stays in the helpdesk. Deletes the draft in QuickBooks when there is one
+// and QuickBooks is reachable, then clears the invoice and unticks "Bill in
+// QuickBooks", so the ticket leaves the invoices page. To bill it again,
+// tick "Bill in QuickBooks" on the ticket and a fresh draft is made.
+ticketInvoiceRouter.delete("/", requireRole(...ADMINS), async (req, res) => {
+  const t = await ticketRow(req.params.id);
+  // Delete the draft in QuickBooks first (needs the current invoice id);
+  // a QuickBooks problem is reported but never blocks unmarking the ticket.
+  let quickbooks = null;
+  try {
+    await deleteTicketInvoice(t);
+  } catch (err) {
+    quickbooks = String(err.message ?? err).slice(0, 300);
+  }
+  const [after] = await db
+    .update(tickets)
+    .set({
+      billInQuickbooks: false,
+      qboInvoiceId: null,
+      qboInvoiceNumber: null,
+      qboError: null,
+    })
+    .where(eq(tickets.id, t.id))
+    .returning();
+  await recordEvent({
+    ticket: after,
+    actor: req.user,
+    type: "quickbooks",
+    body: "removed the QuickBooks invoice and took the ticket off billing",
+    silent: true, // billing housekeeping — notify no one
+  });
+  sendToEveryone("changed", {
+    resource: "tickets",
+    id: t.id,
+    customerId: t.customerId,
+  });
+  res.json({ ok: true, quickbooks });
+});
