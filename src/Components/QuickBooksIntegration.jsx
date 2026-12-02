@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { ExternalLink, Receipt, Unplug } from "lucide-react";
+import { ExternalLink, Receipt, TriangleAlert, Unplug } from "lucide-react";
 import IntegrationCard from "./IntegrationCard";
 import Droplets from "./Droplets";
 import { Alert, CopyRow, Step } from "./integrationParts";
@@ -128,14 +128,22 @@ export default function QuickBooksIntegration() {
       form.environment !== info.environment ||
       form.clientSecret);
 
+  // On/Off, or "Action needed" when it's connected but the live check
+  // found the connection isn't actually working (e.g. the token ran out).
+  const status = !info?.connected
+    ? "off"
+    : info?.healthy === false
+      ? "warn"
+      : "on";
+
   return (
     <IntegrationCard
       id="quickbooks"
       icon={Receipt}
       iconClass="bg-emerald-500/15 text-emerald-600"
       title="QuickBooks Online"
-      on={Boolean(info?.connected)}
-      defaultOpen={Boolean(returned)}
+      status={status}
+      defaultOpen={Boolean(returned) || info?.healthy === false}
     >
       <p className="text-sm text-muted">
         Tick "Bill in QuickBooks" when adding a ticket (or later, on the
@@ -187,6 +195,33 @@ export default function QuickBooksIntegration() {
             ? ` (${new Date(info.connectErrorAt).toLocaleString()})`
             : ""}
         </Alert>
+      )}
+
+      {/* Connected, but the live check says it isn't working — prompt to
+          reconnect right here, since the ticket errors point here. */}
+      {info?.connected && info?.healthy === false && (
+        <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <p className="flex items-start gap-2 text-sm font-medium text-amber-800">
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            This connection isn't working right now
+          </p>
+          <p className="text-sm text-amber-800">
+            {info.healthReason ||
+              "QuickBooks didn't accept the saved connection. Reconnect to start billing again."}
+          </p>
+          <div className="flex">
+            <button
+              type="button"
+              onClick={connect}
+              disabled={busy === "connect"}
+              className={`${primaryButton} disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              {busy === "connect"
+                ? "Opening QuickBooks…"
+                : "Reconnect to QuickBooks"}
+            </button>
+          </div>
+        </div>
       )}
 
       {info?.connected && (

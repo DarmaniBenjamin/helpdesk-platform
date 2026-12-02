@@ -87,13 +87,25 @@ export function ToggleRow({ title, hint, on, onChange, disabled }) {
   );
 }
 
-export function OnOffPill({ on }) {
-  return on ? (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand">
-      <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-      On
-    </span>
-  ) : (
+// `status`: "on" | "off" | "warn" (connected but not working). Falls back
+// to on/off from the `on` boolean when `status` isn't given.
+export function OnOffPill({ on, status }) {
+  const s = status ?? (on ? "on" : "off");
+  if (s === "warn")
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+        Action needed
+      </span>
+    );
+  if (s === "on")
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1 text-xs font-medium text-brand">
+        <span className="h-1.5 w-1.5 rounded-full bg-brand" />
+        On
+      </span>
+    );
+  return (
     <span className="inline-flex shrink-0 items-center rounded-full bg-line px-2.5 py-1 text-xs font-medium text-muted">
       Off
     </span>

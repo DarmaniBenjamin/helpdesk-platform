@@ -92,13 +92,19 @@ export async function quickbooksReady() {
   return Boolean(q.clientId && q.realmId && q.refreshToken);
 }
 
-function publicSettings(q, req) {
+function publicSettings(q, req, health = {}) {
   return {
     environment: q.environment ?? "sandbox",
     clientId: q.clientId ?? "",
     hasSecret: Boolean(q.clientSecret),
     itemId: q.itemId ?? "",
     connected: Boolean(q.realmId && q.refreshToken),
+    // Whether the connection actually works right now (a live check), not
+    // just that keys are saved. true/false after a probe, null if unknown
+    // (not connected, or not probed on this request). healthReason says
+    // what's wrong when it's false (e.g. the token ran out).
+    healthy: health.healthy ?? null,
+    healthReason: health.reason ?? "",
     // QuickBooks hands back "No company name" when none is set — treat that
     // as blank so the card shows a tidy fallback instead
     companyName:
@@ -536,8 +542,12 @@ const admins = requireRole(...ADMINS);
 // Re-read the company's name from QuickBooks (it can be changed there, and
 // we only grab it at connect time). Best-effort: if QuickBooks isn't
 // reachable, keep the name we have.
-async function refreshCompanyName(q) {
-  if (!q.realmId || !q.refreshToken) return q;
+// A live check that the connection really works, not just that keys are
+// saved: one quick CompanyInfo call. Returns whether it's healthy and, if
+// not, why (e.g. the token ran out and it needs reconnecting). Refreshes
+// the saved company name while it's at it.
+async function probeConnection(q) {
+  if (!q.realmId || !q.refreshToken) return { q, healthy: null, reason: "" };
   try {
     const info = await qbo(
       "GET",
@@ -548,16 +558,17 @@ async function refreshCompanyName(q) {
     if (name && name !== q.companyName) {
       const next = { ...q, companyName: name };
       await save(next);
-      return next;
+      return { q: next, healthy: true, reason: "" };
     }
-  } catch {
-    // leave the cached name alone
+    return { q, healthy: true, reason: "" };
+  } catch (err) {
+    return { q, healthy: false, reason: String(err.message ?? err).slice(0, 300) };
   }
-  return q;
 }
 
 quickbooksRouter.get("/", admins, async (req, res) => {
-  res.json(publicSettings(await refreshCompanyName(await load()), req));
+  const { q, healthy, reason } = await probeConnection(await load());
+  res.json(publicSettings(q, req, { healthy, reason }));
 });
 
 quickbooksRouter.put("/app", admins, async (req, res) => {
