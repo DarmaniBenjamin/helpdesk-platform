@@ -39,7 +39,7 @@ function tableOf(x) {
   return x?.__table;
 }
 const db = {
-  select(cols) {
+  select() {
     return {
       from(tbl) {
         const t = tableOf(tbl);
