@@ -320,9 +320,10 @@ importRouter.post("/tickets", requireRole(...ADMINS), async (req, res) => {
               old &&
               m.kind !== "customer" &&
               old.authorName !== m.authorName &&
-              // only a real name, never back to a mailbox
+              // only a real name, never back to a mailbox or a generic label
               !m.authorName.includes("@") &&
-              m.authorName !== "Freshdesk agent"
+              m.authorName !== "Freshdesk agent" &&
+              m.authorName !== "Agent"
             )
               await tx
                 .update(messages)
