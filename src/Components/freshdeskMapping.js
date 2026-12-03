@@ -1,7 +1,7 @@
 // Everything for turning a Freshdesk JSON export into this app's tickets
 // and customers. No screens in here, just the rules, so the Settings page
 // stays readable.
-import { HOUR, SLA_HOURS, isDone } from "../data";
+import { HOUR, SLA_HOURS, isDone } from "../data.js";
 
 // ---------- The fields you can bring over ----------
 // key: the field in this app. guesses: the names Freshdesk (or a script)
