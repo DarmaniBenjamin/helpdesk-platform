@@ -1,0 +1,1 @@
+ALTER TABLE "departments" ADD COLUMN "freshdesk_group_id" bigint;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   CloudUpload,
+  Link2,
   RotateCcw,
   TriangleAlert,
 } from "lucide-react";
@@ -21,6 +22,8 @@ import { api } from "../api";
 // here is read from the server (server/src/freshdeskImport.js), so leaving
 // and coming back (which reloads the page on iPhone) just shows where it's
 // up to. There's a pause to check the agent/team matches before it saves.
+// The API key is remembered (encrypted) for a couple of weeks, so you only
+// enter it once.
 
 const RUNNING = ["pulling", "importing"];
 
@@ -30,6 +33,7 @@ export default function ServerImport() {
   const [loaded, setLoaded] = useState(false);
   const [domain, setDomain] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [anotherKey, setAnotherKey] = useState(false); // type a new key anyway
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   // Only the changes made to the matches during review; the value shown is
@@ -39,7 +43,7 @@ export default function ServerImport() {
   const personFor = (key) => peopleEdits[key] ?? job?.people?.[key] ?? "";
   const deptFor = (key) => teamsEdits[key] ?? job?.teams?.[key] ?? "";
 
-  // Keep the latest status; poll while something's happening
+  // Keep the latest status; poll while the page is open
   const timer = useRef(null);
   async function refresh() {
     try {
@@ -69,18 +73,33 @@ export default function ServerImport() {
   const staff = (team ?? []).filter(
     (m) => m.role !== "customer" && m.status === "active",
   );
+  const connection = job?.connection ?? null;
 
-  async function start() {
+  // Start: with the saved key (send nothing), or with a freshly typed one.
+  async function start(useSaved) {
     setBusy("start");
     setError("");
     try {
       setPeopleEdits({});
       setTeamsEdits({});
-      await api("/import/freshdesk/start", {
-        method: "POST",
-        body: { domain: domain.trim(), apiKey: apiKey.trim() },
-      });
+      const body = useSaved
+        ? {}
+        : { domain: domain.trim(), apiKey: apiKey.trim() };
+      await api("/import/freshdesk/start", { method: "POST", body });
       setApiKey("");
+      setAnotherKey(false);
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+    setBusy("");
+  }
+
+  async function resume() {
+    setBusy("resume");
+    setError("");
+    try {
+      await api("/import/freshdesk/resume", { method: "POST" });
       await refresh();
     } catch (err) {
       setError(err.message);
@@ -117,8 +136,22 @@ export default function ServerImport() {
     setBusy("");
   }
 
+  async function disconnect() {
+    setBusy("disconnect");
+    setError("");
+    try {
+      await api("/import/freshdesk/disconnect", { method: "POST" });
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+    setBusy("");
+  }
+
   const status = job?.status ?? "idle";
   const running = RUNNING.includes(status);
+  // A pull/import that's been quiet too long (the server likely restarted).
+  const stuck = running && job?.stale;
 
   return (
     <div className="flex flex-col gap-5 rounded-xl border border-line bg-white p-4 sm:p-6">
@@ -147,24 +180,38 @@ export default function ServerImport() {
         </p>
       )}
 
-      {/* Something went wrong, or the server restarted mid-run */}
-      {loaded && job?.stale && (
-        <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          This looks stuck (the server may have restarted). Stop it and start
-          again.
-        </p>
+      {/* Stopped mid-run: offer to pick it back up (uses the saved key) */}
+      {stuck && (
+        <div className="flex flex-col gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          <p className="flex items-start gap-2">
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            This stopped before it finished (the server may have restarted).
+            You can pick it up where it left off.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={resume}
+              disabled={busy === "resume"}
+              className={`${primaryButton} disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              {busy === "resume" ? "Resuming…" : "Resume"}
+            </button>
+            <button
+              type="button"
+              onClick={stop}
+              disabled={busy === "stop"}
+              className={secondaryButton}
+            >
+              Stop
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Connect + start (shown when nothing is running or waiting) */}
       {loaded && !running && status !== "review" && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            start();
-          }}
-          className="flex flex-col gap-4"
-        >
+        <div className="flex flex-col gap-4">
           {status === "done" && job?.result && (
             <ImportResult result={job.result} />
           )}
@@ -175,45 +222,115 @@ export default function ServerImport() {
                 : "The last run was stopped."}
             </p>
           )}
-          <label className={labelClass}>
-            Freshdesk address
-            <input
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              placeholder="yourcompany (the bit before .freshdesk.com)"
-              autoComplete="off"
-              spellCheck={false}
-              className={inputClass}
-            />
-          </label>
-          <label className={labelClass}>
-            API key (an Administrator's)
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="From your Freshdesk profile settings"
-              autoComplete="off"
-              className={`${inputClass} font-mono`}
-            />
-            <span className="text-xs font-normal text-muted">
-              Used by the server for this import only, then discarded.
-            </span>
-          </label>
-          <div className="flex">
-            <button
-              type="submit"
-              disabled={busy === "start" || !domain.trim() || !apiKey.trim()}
-              className={`${primaryButton} disabled:cursor-not-allowed disabled:opacity-50`}
+
+          {/* Saved key: start again without re-typing it */}
+          {connection && !anotherKey ? (
+            <div className="flex flex-col gap-4">
+              <p className="flex items-start gap-2 rounded-lg bg-brand/5 p-3 text-sm">
+                <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                <span>
+                  Connected to{" "}
+                  <span className="font-medium">
+                    {connection.domain}.freshdesk.com
+                  </span>
+                  . Your key is saved{expiryText(connection.expiresAt)}, so you
+                  don't need to enter it again.
+                </span>
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => start(true)}
+                  disabled={busy === "start"}
+                  className={`${primaryButton} disabled:cursor-not-allowed disabled:opacity-50`}
+                >
+                  {busy === "start"
+                    ? "Starting…"
+                    : "Start import on the server"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnotherKey(true)}
+                  className={secondaryButton}
+                >
+                  Use a different key
+                </button>
+                <button
+                  type="button"
+                  onClick={disconnect}
+                  disabled={busy === "disconnect"}
+                  className={`${secondaryButton} text-red-600 hover:border-red-200 hover:text-red-600`}
+                >
+                  {busy === "disconnect" ? "Forgetting…" : "Forget key"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                start(false);
+              }}
+              className="flex flex-col gap-4"
             >
-              {busy === "start" ? "Starting…" : "Start import on the server"}
-            </button>
-          </div>
-        </form>
+              <label className={labelClass}>
+                Freshdesk address
+                <input
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                  placeholder="yourcompany (the bit before .freshdesk.com)"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={inputClass}
+                />
+              </label>
+              <label className={labelClass}>
+                API key (an Administrator's)
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder="From your Freshdesk profile settings"
+                  autoComplete="off"
+                  className={`${inputClass} font-mono`}
+                />
+                <span className="text-xs font-normal text-muted">
+                  Saved securely on the server for about two weeks, so you only
+                  enter it once.
+                </span>
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="submit"
+                  disabled={
+                    busy === "start" || !domain.trim() || !apiKey.trim()
+                  }
+                  className={`${primaryButton} disabled:cursor-not-allowed disabled:opacity-50`}
+                >
+                  {busy === "start"
+                    ? "Starting…"
+                    : "Start import on the server"}
+                </button>
+                {connection && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnotherKey(false);
+                      setApiKey("");
+                    }}
+                    className={secondaryButton}
+                  >
+                    Use the saved key instead
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+        </div>
       )}
 
-      {/* Running: pulling or importing */}
-      {running && (
+      {/* Running: pulling or importing (hide this block's chrome if stuck) */}
+      {running && !stuck && (
         <div className="flex flex-col gap-4">
           <p className="flex items-center gap-2 text-sm">
             <Droplets className="h-4 w-4" />
@@ -343,6 +460,19 @@ export default function ServerImport() {
       )}
     </div>
   );
+}
+
+// " until 15 Dec" — or "" if we don't have a sensible date
+function expiryText(ms) {
+  if (!ms || ms < Date.now()) return "";
+  try {
+    return ` until ${new Date(ms).toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+    })}`;
+  } catch {
+    return "";
+  }
 }
 
 function ImportResult({ result }) {

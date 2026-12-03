@@ -531,10 +531,18 @@ export function listFreshdeskGroups(tickets, mapping, groups) {
   return [...counts.values()].sort((a, b) => b.tickets - a.tickets);
 }
 
-// Best guess for which of your departments a Freshdesk group is: the
-// same name, or one name containing the other ("Support" and "IT
-// Support"). Returns its ID, or "" for no team.
+// Best guess for which of your departments a Freshdesk group is.
+// Remembered from a past import (import.js stores it on the department):
+// if we know this exact Freshdesk group ID, that's the team — no guessing.
+// Otherwise fall back to the same name, or one name containing the other
+// ("Support" and "IT Support"). Returns its ID, or "" for no team.
 export function guessDepartment(group, departments) {
+  const byId = departments.find(
+    (d) =>
+      d.freshdeskGroupId != null &&
+      String(d.freshdeskGroupId) === String(group.key),
+  );
+  if (byId) return byId.id;
   const name = loose(group.name);
   if (!name) return "";
   const same = departments.find((d) => loose(d.name) === name);

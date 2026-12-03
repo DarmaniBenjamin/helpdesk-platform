@@ -52,6 +52,10 @@ export const messageKindEnum = pgEnum("message_kind", [
 export const departments = pgTable("departments", {
   id: text("id").primaryKey(), // e.g. "managed", or made up when created
   name: text("name").notNull().unique(),
+  // The Freshdesk group this department was matched to on an import, so a
+  // later import maps that group's tickets here by ID with no guessing
+  // (the same idea as users.freshdeskAgentId). Set during the import.
+  freshdeskGroupId: bigint("freshdesk_group_id", { mode: "number" }),
   createdAt: createdAt(),
 });
 
