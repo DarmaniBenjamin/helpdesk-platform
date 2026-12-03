@@ -164,23 +164,29 @@ export default function AuthShell({ title, children }) {
         <ThemeToggleButton />
       </div>
 
-      {/* Big screens: the welcome panel */}
-      <div className="relative hidden overflow-hidden bg-brand text-white lg:flex lg:flex-col lg:items-center lg:justify-center">
-        {/* The network, as big as fits, with the logo at its centre */}
-        <div className="animate-fade-in relative aspect-square w-[min(80%,34rem)]">
-          <Network nodes={PANEL_NODES} />
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="animate-rise-in wait-2 rounded-[1.4rem] shadow-2xl shadow-black/20">
-              <Logo light className="h-24 w-24" />
+      {/* Big screens: the welcome panel. A column: the logo and name centre
+          in the space above, the copyright sits at the bottom in normal
+          flow so the two can never overlap, whatever the screen size. */}
+      <div className="relative hidden overflow-hidden bg-brand text-white lg:flex lg:flex-col">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8 pt-8">
+          {/* The network, as big as fits — capped by width AND height
+              (52vh) so it shrinks on short screens instead of shoving the
+              name down into the copyright */}
+          <div className="animate-fade-in relative aspect-square w-[min(80%,34rem,52vh)]">
+            <Network nodes={PANEL_NODES} />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="animate-rise-in wait-2 rounded-[1.4rem] shadow-2xl shadow-black/20">
+                <Logo light className="h-20 w-20 xl:h-24 xl:w-24" />
+              </div>
             </div>
           </div>
+
+          <p className="animate-rise-in wait-3 mt-3 text-3xl font-semibold tracking-tight">
+            {APP_NAME}
+          </p>
         </div>
 
-        <p className="animate-rise-in wait-3 -mt-2 text-3xl font-semibold tracking-tight">
-          {APP_NAME}
-        </p>
-
-        <p className="absolute bottom-8 text-sm text-white/70">
+        <p className="animate-fade-in shrink-0 pb-8 text-center text-sm text-white/70">
           © {new Date().getFullYear()} {APP_NAME}
         </p>
       </div>
