@@ -42,16 +42,24 @@ import {
   importTicketsBatch,
   importRemindersBatch,
   savePeopleLinks,
+  saveTeamLinks,
 } from "./import.js";
 
 export const freshdeskImportRouter = Router();
 
 const JOB = "freshdeskImportJob";
+const CONN = "freshdeskConnection"; // the saved API key (sealed) + domain
 const CHUNK = 1000; // import.js caps a batch at 1000
-const STALE_MS = 3 * 60 * 1000; // a pulling/importing job quiet this long looks stuck
+// A pull/import that hasn't saved any progress for this long is treated as
+// stopped. We go by the timestamp in the database (shared by every server
+// process), not an in-memory flag, so it's correct even when the host runs
+// more than one process (SiteGround does).
+const STALE_MS = 90 * 1000;
+const CONN_TTL = 14 * 24 * 60 * 60 * 1000; // saved key lasts 14 days
 
-// The one running job's abort handle (this process). Lost on a restart —
-// then the job row looks "stale" and the Admin can just start again.
+// The running job's abort handle in THIS process (for Stop). It is NOT used
+// to decide whether a job is alive — that's the timestamp above — because
+// another process may be the one running it.
 let active = null;
 
 // ---------- the job row ----------
@@ -72,16 +80,88 @@ async function patchJob(patch) {
   return next;
 }
 // What the page sees — never the API key, plus a "stale" flag if a
-// pull/import went quiet (the server likely restarted mid-run).
+// pull/import went quiet (the server likely restarted mid-run). Staleness
+// is from the shared timestamp, so every process agrees.
 function publicJob(j) {
   if (!j) return { status: "idle" };
   const rest = { ...j };
   delete rest.secret; // never send the API key to the page
   const stuck =
     ["pulling", "importing"].includes(j.status) &&
-    !active &&
     Date.now() - (j.updatedAt ?? 0) > STALE_MS;
   return { ...rest, stale: stuck };
+}
+
+// ---------- the saved connection (API key), kept securely ----------
+//
+// The key is encrypted with the server's secret key (secrets.js, same as
+// mailbox passwords) and stored in its own settings row with an expiry, so
+// the Admin doesn't retype it every import. It's never sent back to the page
+// — only the domain and when it expires.
+
+async function loadConnection() {
+  const [row] = await db.select().from(settings).where(eq(settings.key, CONN));
+  const c = row?.value ?? null;
+  if (!c) return null;
+  if (!c.expiresAt || c.expiresAt < Date.now()) {
+    await clearConnection();
+    return null;
+  }
+  return c;
+}
+async function saveConnection(domain, apiKey) {
+  await db
+    .insert(settings)
+    .values({
+      key: CONN,
+      value: { domain, secret: seal(apiKey), expiresAt: Date.now() + CONN_TTL },
+    })
+    .onConflictDoUpdate({
+      target: settings.key,
+      set: {
+        value: {
+          domain,
+          secret: seal(apiKey),
+          expiresAt: Date.now() + CONN_TTL,
+        },
+      },
+    });
+}
+async function clearConnection() {
+  await db.delete(settings).where(eq(settings.key, CONN));
+}
+// The key for a run: the one just typed, else the saved one. Returns
+// { domain, apiKey } or null if there's nothing usable.
+async function connectionFor(domain, apiKey) {
+  if (domain && apiKey) return { domain, apiKey };
+  const saved = await loadConnection();
+  if (!saved) return null;
+  try {
+    return { domain: saved.domain, apiKey: unseal(saved.secret) };
+  } catch {
+    await clearConnection();
+    return null;
+  }
+}
+// The summary the page may see: the domain and expiry, never the key.
+function publicConnection(c) {
+  return c ? { domain: c.domain, expiresAt: c.expiresAt } : null;
+}
+
+function isRunning(j) {
+  return !!j && ["pulling", "importing"].includes(j.status);
+}
+// Running, but no progress saved for a while — the process doing it is gone.
+function isStale(j) {
+  return isRunning(j) && Date.now() - (j?.updatedAt ?? 0) > STALE_MS;
+}
+// Everything the /status, /start, /confirm, /resume and /cancel endpoints
+// return: the job plus the saved-connection summary.
+async function statusPayload() {
+  return {
+    ...publicJob(await loadJob()),
+    connection: publicConnection(await loadConnection()),
+  };
 }
 
 // ---------- talking to Freshdesk (same engine as the browser) ----------
@@ -143,7 +223,11 @@ async function runReview(domain, apiKey) {
     const ticketMapping = guessMapping(TICKET_FIELDS, sourceKeys(data.tickets));
     const team = await loadTeam();
     const depts = await db
-      .select({ id: departments.id, name: departments.name })
+      .select({
+        id: departments.id,
+        name: departments.name,
+        freshdeskGroupId: departments.freshdeskGroupId,
+      })
       .from(departments);
 
     const agents = listFreshdeskAgents(
@@ -206,15 +290,20 @@ async function runReview(domain, apiKey) {
 
 async function runImport(user) {
   const job = await loadJob();
-  let apiKey;
-  try {
-    apiKey = unseal(job.secret);
-  } catch {
-    await patchJob({
-      status: "failed",
-      error: "The saved connection expired. Start the import again.",
-    });
-    return;
+  // The key comes from the saved connection (or, as a fallback, the one
+  // stored on the job while it was running).
+  const conn = await connectionFor(job.domain, null);
+  let apiKey = conn?.apiKey;
+  if (!apiKey) {
+    try {
+      apiKey = unseal(job.secret);
+    } catch {
+      await patchJob({
+        status: "failed",
+        error: "The saved connection expired. Start the import again.",
+      });
+      return;
+    }
   }
   const domain = job.domain;
   const abort = new AbortController();
@@ -288,6 +377,12 @@ async function runImport(user) {
       .filter(([key, userId]) => userId && /^\d+$/.test(key))
       .map(([key, userId]) => ({ userId, freshdeskAgentId: Number(key) }));
     await savePeopleLinks(peopleLinks);
+    // Remember which group each matched department is, for next time (so
+    // teams auto-map by ID on the next import, the same as agents do)
+    const teamLinks = Object.entries(job.teams ?? {})
+      .filter(([key, deptId]) => deptId && /^\d+$/.test(key))
+      .map(([key, deptId]) => ({ departmentId: deptId, freshdeskGroupId: Number(key) }));
+    await saveTeamLinks(teamLinks);
 
     await patchJob({
       status: "done",
@@ -332,25 +427,38 @@ async function inChunks(list, run) {
 
 // ---------- endpoints ----------
 
-// Start: save the connection and kick off phase 1 in the background.
+// Start: use the typed key (or the saved one), remember it, and kick off
+// phase 1 in the background.
 freshdeskImportRouter.post("/start", requireRole(...ADMINS), async (req, res) => {
-  const domain = String(req.body?.domain ?? "")
+  const typedDomain = String(req.body?.domain ?? "")
     .trim()
     .toLowerCase()
     // accept either "acme" or "acme.freshdesk.com"
     .replace(/\.freshdesk\.com.*$/, "");
-  const apiKey = String(req.body?.apiKey ?? "").trim();
+  const typedKey = String(req.body?.apiKey ?? "").trim();
+
+  // No key typed → fall back to the saved connection, so the Admin doesn't
+  // have to re-enter it every time.
+  const conn = await connectionFor(typedDomain, typedKey);
+  if (!conn)
+    return res
+      .status(400)
+      .json({ error: "Enter your Freshdesk address and an API key." });
+  const { domain, apiKey } = conn;
   if (!/^[a-z0-9-]+$/.test(domain) || !apiKey)
     return res
       .status(400)
       .json({ error: "Enter your Freshdesk address and an API key." });
 
   const current = await loadJob();
-  if (current && ["pulling", "importing"].includes(current.status) && active)
+  if (current && isRunning(current))
     return res
       .status(409)
       .json({ error: "An import is already running. Stop it first." });
   if (active) active.abort.abort();
+
+  // Remember the key (encrypted, with a fresh 14-day expiry) for next time.
+  await saveConnection(domain, apiKey);
 
   await saveJob({
     status: "pulling",
@@ -363,13 +471,43 @@ freshdeskImportRouter.post("/start", requireRole(...ADMINS), async (req, res) =>
     progress: { message: "Connecting to Freshdesk…" },
   });
   runReview(domain, apiKey).catch(() => {}); // background
-  res.json(publicJob(await loadJob()));
+  res.json(await statusPayload());
 });
 
 // Status: the page polls this; survives refresh because it's all in the DB.
+// Also tells the page about the saved connection (domain + expiry only).
 freshdeskImportRouter.get("/status", requireRole(...ADMINS), async (req, res) => {
-  res.json(publicJob(await loadJob()));
+  res.json(await statusPayload());
 });
+
+// Resume a pull/import that stopped (e.g. the server restarted mid-run),
+// using the saved connection — no need to re-enter anything.
+freshdeskImportRouter.post("/resume", requireRole(...ADMINS), async (req, res) => {
+  const job = await loadJob();
+  if (!job || !isStale(job))
+    return res
+      .status(409)
+      .json({ error: "There's nothing to resume." });
+  const conn = await connectionFor(job.domain, null);
+  if (!conn)
+    return res.status(400).json({
+      error: "Your saved key has expired — start the import again.",
+    });
+  await patchJob({ progress: { message: "Resuming…" } });
+  if (job.status === "importing") runImport(req.user).catch(() => {});
+  else runReview(conn.domain, conn.apiKey).catch(() => {});
+  res.json(await statusPayload());
+});
+
+// Forget the saved API key.
+freshdeskImportRouter.post(
+  "/disconnect",
+  requireRole(...ADMINS),
+  async (req, res) => {
+    await clearConnection();
+    res.json(await statusPayload());
+  },
+);
 
 // Confirm the matches (optionally adjusted) and run the full import.
 freshdeskImportRouter.post(
@@ -396,13 +534,14 @@ freshdeskImportRouter.post(
       progress: { message: "Starting the import…" },
     });
     runImport(req.user).catch(() => {}); // background
-    res.json(publicJob(await loadJob()));
+    res.json(await statusPayload());
   },
 );
 
-// Stop a running import (or clear a finished/failed one).
+// Stop a running import (or clear a finished/failed one). The saved key is
+// kept — use /disconnect to forget it.
 freshdeskImportRouter.post("/cancel", requireRole(...ADMINS), async (req, res) => {
   if (active) active.abort.abort();
   await patchJob({ status: "cancelled", secret: null });
-  res.json(publicJob(await loadJob()));
+  res.json(await statusPayload());
 });

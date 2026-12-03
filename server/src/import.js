@@ -525,3 +525,59 @@ export async function savePeopleLinks(links) {
 importRouter.post("/people", requireRole(...ADMINS), async (req, res) => {
   res.json(await savePeopleLinks(req.body?.links));
 });
+
+// ================================================================
+// POST /api/import/teams   { links: [{ departmentId, freshdeskGroupId }] }
+// ================================================================
+// Remembers which Freshdesk group each department is, from the "Teams"
+// mapping on the import screen. Stored on the department so a later
+// import maps that group's tickets by ID with no name guessing
+// (freshdeskMapping.js: guessDepartment). A group ID already on another
+// department is moved, so it only ever points at one.
+
+export async function saveTeamLinks(links) {
+  if (!Array.isArray(links)) links = [];
+  const deptIds = new Set(
+    (await db.select({ id: departments.id }).from(departments)).map(
+      (d) => d.id,
+    ),
+  );
+
+  let saved = 0;
+  const seen = new Set();
+  for (const link of links.slice(0, MAX_PER_BATCH)) {
+    const freshdeskGroupId = positiveId(link?.freshdeskGroupId);
+    const departmentId = String(link?.departmentId ?? "");
+    if (
+      !freshdeskGroupId ||
+      !deptIds.has(departmentId) ||
+      seen.has(freshdeskGroupId)
+    )
+      continue;
+    seen.add(freshdeskGroupId);
+    try {
+      // One group ID belongs to one department: clear it off any other first.
+      await db
+        .update(departments)
+        .set({ freshdeskGroupId: null })
+        .where(
+          and(
+            eq(departments.freshdeskGroupId, freshdeskGroupId),
+            ne(departments.id, departmentId),
+          ),
+        );
+      await db
+        .update(departments)
+        .set({ freshdeskGroupId })
+        .where(eq(departments.id, departmentId));
+      saved += 1;
+    } catch (err) {
+      console.error("Import teams", departmentId, err.message);
+    }
+  }
+  return { saved };
+}
+
+importRouter.post("/teams", requireRole(...ADMINS), async (req, res) => {
+  res.json(await saveTeamLinks(req.body?.links));
+});
