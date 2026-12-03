@@ -546,17 +546,30 @@ export function guessDepartment(group, departments) {
   return close.length === 1 ? close[0].id : "";
 }
 
-// Freshdesk conversations -> this app's messages
-function convertMessages(list, customerName) {
+// Freshdesk conversations -> this app's messages.
+// `teamName` is the ticket's Freshdesk group (e.g. "Network Administration +
+// IT Support Team"), used to name an agent note when the individual agent
+// can't be resolved — instead of the generic Freshdesk mailbox address.
+function convertMessages(list, customerName, teamName = "") {
   if (!Array.isArray(list)) return [];
   return list.map((c) => {
     const kind = c.private ? "note" : c.incoming ? "customer" : "agent";
+    // A real agent's own email, but never the account's Freshdesk system
+    // mailbox (support@…freshdesk.com) — that's not who wrote the note.
+    const realEmail =
+      c.from_email && !/@[^@]*\bfreshdesk\.com$/i.test(c.from_email)
+        ? c.from_email
+        : null;
     return {
       kind,
       author:
         kind === "customer"
           ? customerName
-          : (c.from_name ?? c.author ?? c.from_email ?? "Freshdesk agent"),
+          : (c.from_name ??
+            c.author ??
+            (teamName || null) ??
+            realEmail ??
+            "Agent"),
       body: String(c.body_text ?? c.body ?? c.text ?? "").trim(),
       at: toTime(c.created_at ?? c.at, Date.now()),
     };
@@ -584,6 +597,7 @@ export function convertTickets(
     department = "",
     agents = [],
     teamEmails = [],
+    groupNames = new Map(), // Freshdesk group key -> its name
   } = {},
 ) {
   const agentById = new Map(agents.map((a) => [Number(a.id), a]));
@@ -666,10 +680,24 @@ export function convertTickets(
     const updatedAt = toTime(pick(r, mapping, "updatedAt"), createdAt);
     const description = String(pick(r, mapping, "description") ?? "").trim();
 
+    // The ticket's Freshdesk group (team), used to name agent notes when
+    // the individual agent can't be resolved
+    const groupValue = pick(r, mapping, "group");
+    const group =
+      groupValue === undefined || groupValue === null || groupValue === ""
+        ? null
+        : typeof groupValue === "object"
+          ? String(groupValue.id ?? groupValue.name)
+          : String(groupValue);
+    const teamName =
+      (group !== null ? groupNames.get(group) : "") ||
+      (typeof groupValue === "object" ? (groupValue.name ?? "") : "");
+
     // The first message is the customer's original request
     const conversation = convertMessages(
       pick(r, mapping, "messages"),
       customer.name,
+      teamName,
     );
     const messages = [
       {
@@ -683,15 +711,8 @@ export function convertTickets(
 
     const firstReply = conversation.find((m) => m.kind === "agent");
 
-    // Who it goes to, and which team: from the People and Teams choices
+    // Who it goes to: from the People choice (team resolved above)
     const agent = agentKey(pick(r, mapping, "assignee"));
-    const groupValue = pick(r, mapping, "group");
-    const group =
-      groupValue === undefined || groupValue === null || groupValue === ""
-        ? null
-        : typeof groupValue === "object"
-          ? String(groupValue.id ?? groupValue.name)
-          : String(groupValue);
 
     const ticket = {
       id,

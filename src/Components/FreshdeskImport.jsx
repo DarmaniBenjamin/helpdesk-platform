@@ -659,6 +659,9 @@ export default function FreshdeskImport() {
           department,
           agents: source.agents ?? [],
           teamEmails: team.map((m) => m.email).filter(Boolean),
+          groupNames: new Map(
+            (source.groups ?? []).map((g) => [String(g.id), g.name ?? ""]),
+          ),
         })
       : { tickets: [], reminders: [], skipped: [] };
     const ticketMerge = mergeTickets(tickets, converted.tickets, replace);
