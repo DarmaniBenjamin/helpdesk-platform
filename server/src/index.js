@@ -26,6 +26,7 @@ import { ticketsRouter, startTrashPurge } from "./tickets.js";
 import { answersRouter } from "./answers.js";
 import { rulesRouter, automationsRouter, settingsRouter } from "./setup.js";
 import { importRouter } from "./import.js";
+import { freshdeskImportRouter } from "./freshdeskImport.js";
 import { liveRouter, sendToEveryone } from "./live.js";
 import {
   attachmentsRouter,
@@ -292,6 +293,7 @@ app.use("/api/location", locationRouter); // a maps link → coordinates (staff)
 app.use("/api/rules", rulesRouter); // assignment rules
 app.use("/api/automations", automationsRouter);
 app.use("/api/settings", settingsRouter); // Super Admin only
+app.use("/api/import/freshdesk", freshdeskImportRouter); // server-side import (Admins)
 app.use("/api/import", importRouter); // Freshdesk import (Admins)
 app.use("/api/live", liveRouter); // live updates, who's on which page
 app.use("/api/notifications", notificationsRouter); // the bell

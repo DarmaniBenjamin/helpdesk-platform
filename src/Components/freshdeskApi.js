@@ -70,13 +70,18 @@ async function get(connection, path, { signal, onWait } = {}) {
   for (;;) {
     const early = Math.max(pace.nextAt, k.nextAt) - Date.now();
     if (early > 0) await wait(early, signal);
-    const response = await fetch(`/freshdesk-api${path}`, {
-      signal,
-      headers: {
-        "x-freshdesk-domain": connection.domain,
-        "x-freshdesk-key": connection.apiKey,
-      },
-    });
+    // In the browser this goes through the server's /freshdesk-api proxy.
+    // On the server, connection.request is given so the same pull engine
+    // can call Freshdesk directly (server/src/freshdeskImport.js).
+    const response = connection.request
+      ? await connection.request(path, { signal })
+      : await fetch(`/freshdesk-api${path}`, {
+          signal,
+          headers: {
+            "x-freshdesk-domain": connection.domain,
+            "x-freshdesk-key": connection.apiKey,
+          },
+        });
 
     const perMinute = Number(response.headers.get("x-ratelimit-total"));
     if (perMinute > 0) pace.perMinute = perMinute;

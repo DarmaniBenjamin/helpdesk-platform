@@ -87,9 +87,10 @@ function checkBatch(items, what) {
 // POST /api/import/customers
 // ================================================================
 
-importRouter.post("/customers", requireRole(...ADMINS), async (req, res) => {
-  const incoming = req.body?.customers;
-  const replace = req.body?.replace === true;
+// The customer import, as a function so both the route and the server-side
+// import job (freshdeskImport.js) can run it. `replace` true overwrites
+// customers already here; false skips them.
+export async function importCustomersBatch(incoming, replace) {
   checkBatch(incoming, "customers");
 
   let added = 0;
@@ -157,17 +158,26 @@ importRouter.post("/customers", requireRole(...ADMINS), async (req, res) => {
     }
   }
 
-  res.json({ added, updated, skipped, problems });
+  return { added, updated, skipped, problems };
+}
+
+importRouter.post("/customers", requireRole(...ADMINS), async (req, res) => {
+  res.json(
+    await importCustomersBatch(req.body?.customers, req.body?.replace === true),
+  );
 });
 
 // ================================================================
 // POST /api/import/tickets
 // ================================================================
 
-importRouter.post("/tickets", requireRole(...ADMINS), async (req, res) => {
-  const incoming = req.body?.tickets;
-  const replace = req.body?.replace === true;
-  const newer = req.body?.replace === "newer";
+// The ticket import, as a function so both the route and the server-side
+// import job (freshdeskImport.js) can run it. `mode`: true overwrites,
+// "newer" takes Freshdesk's version only where it changed and fixes note
+// authors, anything else skips tickets already here.
+export async function importTicketsBatch(incoming, mode) {
+  const replace = mode === true;
+  const newer = mode === "newer";
   checkBatch(incoming, "tickets");
   // How fast each priority must be answered / fixed, in hours (sla.js),
   // for tickets that don't bring their own due times
@@ -365,7 +375,11 @@ importRouter.post("/tickets", requireRole(...ADMINS), async (req, res) => {
   // (next_ticket_id(), migration 0015): imported tickets #256-#8123 mean
   // the next new one is #8124, and never clash with an imported one
 
-  res.json({ added, updated, skipped, problems });
+  return { added, updated, skipped, problems };
+}
+
+importRouter.post("/tickets", requireRole(...ADMINS), async (req, res) => {
+  res.json(await importTicketsBatch(req.body?.tickets, req.body?.replace));
 });
 
 // ================================================================
@@ -389,8 +403,10 @@ function cleanTimeZone(value) {
   }
 }
 
-importRouter.post("/reminders", requireRole(...ADMINS), async (req, res) => {
-  const incoming = req.body?.reminders;
+// The reminders import (tickets a staff member opened for themselves), as a
+// function so the route and the server-side import job can both run it.
+// `user` is who's importing (used as the reminder's creator).
+export async function importRemindersBatch(incoming, user) {
   checkBatch(incoming, "reminders");
 
   const team = await db
@@ -442,8 +458,8 @@ importRouter.post("/reminders", requireRole(...ADMINS), async (req, res) => {
         timeZone: cleanTimeZone(r.timeZone),
         everyone: !forId,
         userIds: forId ? [forId] : [],
-        createdById: req.user.id,
-        createdByName: by || req.user.name || "",
+        createdById: user.id,
+        createdByName: by || user.name || "",
         // Done in Freshdesk: done here too (it never goes off)
         sentAt: r.done === true ? remindAt : null,
       });
@@ -453,7 +469,11 @@ importRouter.post("/reminders", requireRole(...ADMINS), async (req, res) => {
       problems.push(`#${id} ${title} (couldn't be saved as a reminder)`);
     }
   }
-  res.json({ added, updated: 0, skipped, problems });
+  return { added, updated: 0, skipped, problems };
+}
+
+importRouter.post("/reminders", requireRole(...ADMINS), async (req, res) => {
+  res.json(await importRemindersBatch(req.body?.reminders, req.user));
 });
 
 // ================================================================
@@ -465,8 +485,8 @@ importRouter.post("/reminders", requireRole(...ADMINS), async (req, res) => {
 // guessPerson). An agent ID already on someone else is moved, so it only
 // ever points at one person.
 
-importRouter.post("/people", requireRole(...ADMINS), async (req, res) => {
-  const links = Array.isArray(req.body?.links) ? req.body.links : [];
+export async function savePeopleLinks(links) {
+  if (!Array.isArray(links)) links = [];
   const staffIds = new Set(
     (await db.select({ id: users.id }).from(users)).map((u) => u.id),
   );
@@ -499,5 +519,9 @@ importRouter.post("/people", requireRole(...ADMINS), async (req, res) => {
       console.error("Import people", userId, err.message);
     }
   }
-  res.json({ saved });
+  return { saved };
+}
+
+importRouter.post("/people", requireRole(...ADMINS), async (req, res) => {
+  res.json(await savePeopleLinks(req.body?.links));
 });
