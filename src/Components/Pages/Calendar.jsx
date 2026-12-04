@@ -656,9 +656,10 @@ export default function Calendar() {
   const now = useNow();
   const today = startOfDay(now);
   const date = params.get("date") ? fromIso(params.get("date")) : today;
-  // Whose jobs: "all", or one person (agents start on their own)
+  // Whose schedule: only admins can see everyone's (and pick a person).
+  // Agents are always locked to their own, whatever the address says.
   const agentParam = params.get("agent");
-  const agent = agentParam ?? (isAdmin ? "all" : me.id);
+  const agent = isAdmin ? (agentParam ?? "all") : me.id;
 
   const go = useCallback(
     (changes) => {
@@ -925,19 +926,24 @@ export default function Calendar() {
           />
           Ticket due dates
         </label>
-        <select
-          value={agent}
-          onChange={(e) => go({ agent: e.target.value })}
-          className="h-10 cursor-pointer rounded-lg border border-line bg-white px-3 text-sm"
-          aria-label="Whose jobs"
-        >
-          <option value="all">Everyone</option>
-          {staff.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.id === me.id ? `Me (${m.name || m.email})` : m.name || m.email}
-            </option>
-          ))}
-        </select>
+        {/* Only admins can look at the whole team's schedule */}
+        {isAdmin && (
+          <select
+            value={agent}
+            onChange={(e) => go({ agent: e.target.value })}
+            className="h-10 cursor-pointer rounded-lg border border-line bg-white px-3 text-sm"
+            aria-label="Whose jobs"
+          >
+            <option value="all">Everyone</option>
+            {staff.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.id === me.id
+                  ? `Me (${m.name || m.email})`
+                  : m.name || m.email}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {error && <p className="text-sm text-red-500">{error}</p>}
