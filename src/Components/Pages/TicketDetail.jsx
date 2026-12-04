@@ -20,6 +20,8 @@ import {
   MessageCircle,
   MapPin,
   Navigation,
+  PanelRightClose,
+  PanelRightOpen,
 } from "lucide-react";
 import Avatar from "../Avatar";
 import StatusBadge from "../StatusBadge";
@@ -28,6 +30,7 @@ import DueLabel from "../DueLabel";
 import Modal from "../Modal";
 import { AttachButton, AttachmentChips, AttachmentList } from "../Attachments";
 import useAttachments from "../useAttachments";
+import useSavedState from "../savedState";
 import { inputClass, labelClass, secondaryButton } from "../formStyles";
 import { can } from "../teamRoles";
 import { extractKeywords, relevance } from "../Knowledge";
@@ -844,6 +847,9 @@ export default function TicketDetail() {
     customers,
   } = useData();
   const [showDetails, setShowDetails] = useState(false); // phones only
+  // Desktop: the details panel can be collapsed to the side. Saved, so it
+  // stays how you left it across a refresh and when moving between pages.
+  const [panelOpen, setPanelOpen] = useSavedState("ticket.panelOpen", true);
   // A message if a change (status, assignee...) didn't save
   const [changeError, setChangeError] = useState("");
   const [savedAnswer, setSavedAnswer] = useState(null); // the answer just saved from a note
@@ -990,23 +996,45 @@ export default function TicketDetail() {
           {changeError}
         </p>
       )}
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[1fr_20rem]">
+      <div
+        className={`grid grid-cols-1 gap-4 sm:gap-6 ${
+          panelOpen ? "lg:grid-cols-[1fr_20rem]" : "lg:grid-cols-1"
+        }`}
+      >
         {/* Right side on desktop: ticket details.
             Desktop: stays pinned in view while the conversation scrolls,
             and scrolls on its own if it's taller than the screen
-            (7rem = the top bar plus the page's padding above and below). */}
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:order-2 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain">
+            (7rem = the top bar plus the page's padding above and below).
+            Collapses to the side on desktop (panelOpen); still shows,
+            stacked, on phones. */}
+        <aside
+          className={`flex flex-col gap-4 lg:sticky lg:top-0 lg:order-2 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain ${
+            panelOpen ? "" : "lg:hidden"
+          }`}
+        >
           <div className="rounded-xl border border-line bg-white">
-            <button
-              type="button"
-              onClick={() => setShowDetails((s) => !s)}
-              className="flex w-full cursor-pointer items-center justify-between p-4 lg:cursor-default"
-            >
-              <span className="font-semibold">Ticket details</span>
-              <ChevronDown
-                className={`h-4 w-4 text-muted transition lg:hidden ${showDetails ? "rotate-180" : ""}`}
-              />
-            </button>
+            <div className="flex items-center justify-between p-4">
+              <button
+                type="button"
+                onClick={() => setShowDetails((s) => !s)}
+                className="flex flex-1 cursor-pointer items-center justify-between gap-2 text-left lg:cursor-default"
+              >
+                <span className="font-semibold">Ticket details</span>
+                <ChevronDown
+                  className={`h-4 w-4 text-muted transition lg:hidden ${showDetails ? "rotate-180" : ""}`}
+                />
+              </button>
+              {/* Desktop only: collapse the whole panel to the side */}
+              <button
+                type="button"
+                onClick={() => setPanelOpen(false)}
+                title="Hide details"
+                aria-label="Hide details"
+                className="ml-2 hidden cursor-pointer rounded-md p-1 text-muted transition hover:bg-brand/10 hover:text-brand lg:inline-flex"
+              >
+                <PanelRightClose className="h-4 w-4" />
+              </button>
+            </div>
             <div
               className={`border-t border-line p-4 lg:block ${showDetails ? "block" : "hidden"}`}
             >
@@ -1067,6 +1095,17 @@ export default function TicketDetail() {
         {/* Left side: the header (so the details panel on the right lines up
             with the Back button) and then the conversation */}
         <section className="flex min-w-0 flex-col gap-4 lg:order-1">
+          {/* Desktop only: bring the collapsed details panel back */}
+          {!panelOpen && (
+            <button
+              type="button"
+              onClick={() => setPanelOpen(true)}
+              className="hidden cursor-pointer items-center gap-1.5 self-end rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-muted transition hover:border-brand/40 hover:text-brand active:scale-[0.97] lg:inline-flex"
+            >
+              <PanelRightOpen className="h-4 w-4" />
+              Ticket details
+            </button>
+          )}
           <div className="flex flex-col gap-3">
             <button
               type="button"
