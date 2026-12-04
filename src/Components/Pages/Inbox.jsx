@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import useDismiss from "../useDismiss";
 import StatusBadge from "../StatusBadge";
-import PriorityBadge from "../PriorityBadge";
 import DueLabel from "../DueLabel";
 import Avatar from "../Avatar";
 import { inputClass } from "../formStyles";
@@ -23,10 +22,16 @@ import {
   AGENTS,
   isDone,
   isOverdue,
-  timeAgo,
-  findDepartment,
   findAgent,
 } from "../../data";
+
+// Priority as a colour dot on each row (Low → Urgent)
+const PRIORITY_DOT = {
+  1: "bg-slate-400",
+  2: "bg-sky-500",
+  3: "bg-amber-500",
+  4: "bg-red-500",
+};
 
 // The tabs across the top. "active" means anything not resolved/closed.
 // "unassigned" is the queue of new work nobody has picked up yet, like
@@ -180,26 +185,10 @@ export default function Inbox() {
   // The list got shorter (e.g. a filter): stay on a page that exists
   const currentPage = Math.min(page, pageCount(results.length, pageSize));
   const shown = pageOf(results, currentPage, pageSize);
-  const needAttention = tickets.filter((t) => !isDone(t)).length;
-  const overdueCount = tickets.filter(isOverdue).length;
-
   const openTicket = (t) => navigate(`/tickets/${t.id}`);
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-5">
-      {/* Header */}
-      <div ref={topRef} className="scroll-mt-20">
-        <h1 className="text-2xl font-semibold sm:text-3xl">Inbox</h1>
-        <p className="mt-1 text-sm text-muted">
-          {needAttention} tickets need attention
-          {overdueCount > 0 && (
-            <span className="font-medium text-red-500">
-              , {overdueCount} overdue
-            </span>
-          )}
-        </p>
-      </div>
-
+    <div ref={topRef} className="flex scroll-mt-20 flex-col gap-4 sm:gap-5">
       {/* Emails that didn't become tickets by themselves (EmailReview.jsx) */}
       {heldCount > 0 && (
         <Link
@@ -252,9 +241,6 @@ export default function Inbox() {
           The search is up in the top bar — one search for the whole app. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          <span>
-            {results.length} ticket{results.length === 1 ? "" : "s"}
-          </span>
           {/* What you searched for, with a way to clear it */}
           {search && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 py-1 pl-3 pr-1.5 text-xs font-medium text-brand">
@@ -401,101 +387,45 @@ export default function Inbox() {
         </div>
       ) : (
         <>
-          {/* Big screens: table */}
-          <div className="hidden overflow-x-auto rounded-xl border border-line bg-white xl:block">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="whitespace-nowrap border-b border-line text-muted">
-                  <th className="px-3 py-3 font-medium">Ticket</th>
-                  <th className="px-3 py-3 font-medium">Priority</th>
-                  <th className="px-3 py-3 font-medium">Status</th>
-                  <th className="hidden px-3 py-3 font-medium 2xl:table-cell">
-                    Department
-                  </th>
-                  <th className="px-3 py-3 font-medium">Assignee</th>
-                  <th className="px-3 py-3 font-medium">Due</th>
-                  <th className="hidden px-3 py-3 font-medium 2xl:table-cell">
-                    Updated
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((t) => (
-                  <tr
-                    key={t.id}
-                    onClick={() => openTicket(t)}
-                    className={`group cursor-pointer border-b border-line transition last:border-0 hover:bg-brand/5 active:bg-brand/10 ${
-                      isOverdue(t) ? "bg-red-50/50" : ""
-                    }`}
-                  >
-                    <td className="px-3 py-3">
-                      {/* max-w + truncate: long subjects get "…" instead of stretching the table */}
-                      <div className="max-w-80 2xl:max-w-md">
-                        <p className="truncate font-medium transition group-hover:text-brand">
-                          <span className="mr-2 text-muted">#{t.id}</span>
-                          {t.subject}
-                        </p>
-                        <p className="truncate text-xs text-muted">
-                          {t.requester.name}
-                          {t.requester.company && ` · ${t.requester.company}`}
-                        </p>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3">
-                      <PriorityBadge priority={t.priority} />
-                    </td>
-                    <td className="px-3 py-3">
-                      <StatusBadge status={t.status} />
-                    </td>
-                    <td className="hidden whitespace-nowrap px-3 py-3 2xl:table-cell">
-                      {findDepartment(t.department).name}
-                    </td>
-                    <td className="px-3 py-3">
-                      <AssigneeLabel id={t.assignee} />
-                    </td>
-                    <td className="px-3 py-3">
-                      <DueLabel ticket={t} />
-                    </td>
-                    <td className="hidden whitespace-nowrap px-3 py-3 text-muted 2xl:table-cell">
-                      {timeAgo(t.updatedAt)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Phones, tablets and small laptops: cards */}
-          {/* grid-cols-1 and min-w-0: a long name or company is cut off
-              with "…" instead of making the card wider than the phone */}
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
+          {/* One clean list: a spaced row per ticket. Priority shows as a
+              colour on the left; status, due and who it's on sit on the
+              right and tuck away on smaller screens. */}
+          <ul className="flex flex-col gap-2">
             {shown.map((t) => (
               <li key={t.id} className="min-w-0">
                 <div
                   onClick={() => openTicket(t)}
-                  className={`group cursor-pointer rounded-xl border bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md active:scale-[0.99] active:bg-brand/5 ${
+                  className={`group flex cursor-pointer items-center gap-3 rounded-xl border bg-white px-4 py-3.5 transition hover:border-brand/30 hover:bg-brand/5 active:scale-[0.99] ${
                     isOverdue(t) ? "border-red-200" : "border-line"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs text-muted">
-                    <span className="font-medium">#{t.id}</span>
-                    <span>{timeAgo(t.updatedAt)}</span>
+                  {/* Priority, as a dot */}
+                  <span
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${PRIORITY_DOT[t.priority] ?? "bg-slate-300"}`}
+                    title={PRIORITIES[t.priority]?.label}
+                  />
+
+                  {/* Subject + who it's from */}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium transition group-hover:text-brand">
+                      <span className="mr-2 text-muted">#{t.id}</span>
+                      {t.subject}
+                    </p>
+                    <p className="truncate text-sm text-muted">
+                      {t.requester.name}
+                      {t.requester.company && ` · ${t.requester.company}`}
+                    </p>
                   </div>
-                  <p className="mt-1 font-medium transition group-hover:text-brand">
-                    {t.subject}
-                  </p>
-                  <p className="truncate text-sm text-muted">
-                    {t.requester.name}
-                    {t.requester.company && ` · ${t.requester.company}`}
-                  </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <StatusBadge status={t.status} />
-                    <PriorityBadge priority={t.priority} />
+
+                  {/* Status, due, assignee — hidden on the narrowest screens */}
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="hidden sm:block">
+                      <StatusBadge status={t.status} />
+                    </span>
                     <DueLabel ticket={t} />
-                  </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-sm text-muted">
-                    <span>{findDepartment(t.department).name}</span>
-                    <AssigneeLabel id={t.assignee} />
+                    <span className="hidden md:block">
+                      <AssigneeLabel id={t.assignee} />
+                    </span>
                   </div>
                 </div>
               </li>
