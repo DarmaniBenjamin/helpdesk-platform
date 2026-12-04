@@ -2,12 +2,12 @@ import { useRef, useState } from "react";
 import useSavedState, { isAgent, isTeam } from "../savedState";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import {
-  Search,
   SlidersHorizontal,
   X,
   Inbox as InboxIcon,
   MailQuestion,
 } from "lucide-react";
+import useDismiss from "../useDismiss";
 import StatusBadge from "../StatusBadge";
 import PriorityBadge from "../PriorityBadge";
 import DueLabel from "../DueLabel";
@@ -114,15 +114,26 @@ export default function Inbox() {
     { session: agent },
   );
   const [sort, setSort] = useSavedState("inbox.sort", "newest");
-  const [showFilters, setShowFilters] = useState(false); // phones only
+  // The filters live behind one button (like the search up top). Closed by
+  // default so the list is the main thing on the page.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersRef = useRef(null);
+  useDismiss(filtersRef, () => setFiltersOpen(false), filtersOpen);
   // Which page, and how many per page (30, 50 or 100)
   const { page, pageSize, setPage, setPageSize } = usePaging("inbox");
   const topRef = useRef(null);
 
-  // A new search also starts again from page 1 (the page number is
-  // left out of the address)
-  function setSearch(value) {
-    setSearchParams(value ? { search: value } : {}, { replace: true });
+  // The search is driven from the top bar (Topbar.jsx) and lives in the URL
+  // (?search=…). Clearing it just drops that one part of the address.
+  function clearSearch() {
+    setSearchParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete("search");
+        return next;
+      },
+      { replace: true },
+    );
   }
 
   // Wraps a setter so changing any filter also goes back to the first page
@@ -145,7 +156,7 @@ export default function Inbox() {
     setPriority("any");
     setDepartment("any");
     setAssignee("any");
-    setSearch("");
+    clearSearch();
   }
 
   // 1. Everything except the tab (used for the tab counts)
@@ -237,29 +248,38 @@ export default function Inbox() {
         </div>
       </div>
 
-      {/* Search, filters and sort */}
-      <div className="flex flex-col gap-3">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tickets or customers"
-              enterKeyHint="search"
-              className={`${inputClass} pl-9`}
-            />
-          </div>
-          {/* Phones: filters hide behind this button */}
+      {/* Toolbar: how many on the left, one Filters button on the right.
+          The search is up in the top bar — one search for the whole app. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span>
+            {results.length} ticket{results.length === 1 ? "" : "s"}
+          </span>
+          {/* What you searched for, with a way to clear it */}
+          {search && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 py-1 pl-3 pr-1.5 text-xs font-medium text-brand">
+              Results for “{search}”
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label="Clear search"
+                className="flex cursor-pointer items-center rounded-full p-0.5 transition hover:bg-brand/20"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </span>
+          )}
+        </div>
+
+        <div ref={filtersRef} className="relative">
           <button
             type="button"
-            onClick={() => setShowFilters((s) => !s)}
-            aria-expanded={showFilters}
-            className={`relative flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm transition active:scale-[0.97] md:hidden ${
-              showFilters || activeFilterCount
+            onClick={() => setFiltersOpen((o) => !o)}
+            aria-expanded={filtersOpen}
+            className={`flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm transition active:scale-[0.97] ${
+              filtersOpen || activeFilterCount
                 ? "border-brand bg-brand/10 text-brand"
-                : "border-line bg-white text-muted"
+                : "border-line bg-white text-muted hover:text-ink"
             }`}
           >
             <SlidersHorizontal className="h-4 w-4" />
@@ -270,75 +290,84 @@ export default function Inbox() {
               </span>
             )}
           </button>
-        </div>
 
-        <div
-          className={`grid-cols-2 gap-2 md:grid md:grid-cols-4 ${showFilters ? "grid" : "hidden"}`}
-        >
-          <select
-            value={priority}
-            onChange={(e) => resetPage(setPriority)(e.target.value)}
-            className={`${inputClass} cursor-pointer`}
-          >
-            <option value="any">Any priority</option>
-            {Object.entries(PRIORITIES).map(([value, { label }]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={department}
-            onChange={(e) => resetPage(setDepartment)(e.target.value)}
-            className={`${inputClass} cursor-pointer`}
-          >
-            <option value="any">Any department</option>
-            <option value="none">No team yet</option>
-            {DEPARTMENTS.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={assignee}
-            onChange={(e) => resetPage(setAssignee)(e.target.value)}
-            className={`${inputClass} cursor-pointer`}
-          >
-            <option value="any">Anyone</option>
-            <option value="none">Unassigned</option>
-            {AGENTS.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={sort}
-            onChange={(e) => resetPage(setSort)(e.target.value)}
-            className={`${inputClass} cursor-pointer`}
-          >
-            {Object.entries(SORTS).map(([value, { label }]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex items-center justify-between text-sm text-muted">
-          <span>
-            {results.length} ticket{results.length === 1 ? "" : "s"}
-          </span>
-          {(activeFilterCount > 0 || search) && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="flex cursor-pointer items-center gap-1 font-medium text-brand hover:underline"
-            >
-              <X className="h-3.5 w-3.5" />
-              Clear filters
-            </button>
+          {/* The choices, tucked under the button */}
+          {filtersOpen && (
+            <div className="absolute right-0 z-30 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-xl border border-line bg-white p-4 shadow-xl">
+              <div className="flex flex-col gap-3">
+                <label className="flex flex-col gap-1 text-xs font-medium text-muted">
+                  Priority
+                  <select
+                    value={priority}
+                    onChange={(e) => resetPage(setPriority)(e.target.value)}
+                    className={`${inputClass} cursor-pointer`}
+                  >
+                    <option value="any">Any priority</option>
+                    {Object.entries(PRIORITIES).map(([value, { label }]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-medium text-muted">
+                  Department
+                  <select
+                    value={department}
+                    onChange={(e) => resetPage(setDepartment)(e.target.value)}
+                    className={`${inputClass} cursor-pointer`}
+                  >
+                    <option value="any">Any department</option>
+                    <option value="none">No team yet</option>
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-medium text-muted">
+                  Assignee
+                  <select
+                    value={assignee}
+                    onChange={(e) => resetPage(setAssignee)(e.target.value)}
+                    className={`${inputClass} cursor-pointer`}
+                  >
+                    <option value="any">Anyone</option>
+                    <option value="none">Unassigned</option>
+                    {AGENTS.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-xs font-medium text-muted">
+                  Sort by
+                  <select
+                    value={sort}
+                    onChange={(e) => resetPage(setSort)(e.target.value)}
+                    className={`${inputClass} cursor-pointer`}
+                  >
+                    {Object.entries(SORTS).map(([value, { label }]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {(activeFilterCount > 0 || search) && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-line py-2 text-sm font-medium text-brand transition hover:bg-brand/5 active:scale-[0.98]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Clear all
+                  </button>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>
