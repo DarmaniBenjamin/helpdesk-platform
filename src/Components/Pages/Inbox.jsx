@@ -411,7 +411,7 @@ export default function Inbox() {
             {shown.map((t) => {
               const preview = (t.description || t.subject || "").trim();
               return (
-                <li key={t.id} className="group relative">
+                <li key={t.id} className="relative">
                   <div
                     onClick={() => openTicket(t)}
                     className={`flex cursor-pointer items-center gap-3 rounded-lg border bg-white px-4 py-3 text-sm transition hover:border-brand/30 hover:bg-brand/5 ${
@@ -425,19 +425,20 @@ export default function Inbox() {
                     <span className="w-28 shrink-0 truncate text-muted sm:w-44">
                       {t.requester.name}
                     </span>
-                    <p className="min-w-0 flex-1 truncate">
-                      <span className="font-semibold transition group-hover:text-brand">
-                        {t.subject}
-                      </span>
-                      <span className="text-muted"> #{t.id}</span>
-                      {preview && (
-                        <span className="text-muted"> – {preview}</span>
-                      )}
-                    </p>
-                  </div>
+                    {/* The pop-up opens only when the text itself is hovered */}
+                    <div className="group/row min-w-0 flex-1">
+                      <p className="w-fit max-w-full truncate">
+                        <span className="font-semibold transition group-hover/row:text-brand">
+                          {t.subject}
+                        </span>
+                        <span className="text-muted"> #{t.id}</span>
+                        {preview && (
+                          <span className="text-muted"> – {preview}</span>
+                        )}
+                      </p>
 
-                  {/* The floating pop-up (small), shown on hover */}
-                  <div className="absolute left-8 top-full z-30 hidden w-[min(24rem,calc(100vw-2rem))] pt-1.5 group-hover:block">
+                      {/* The floating pop-up (small), shown on hover */}
+                      <div className="absolute left-8 top-full z-30 hidden w-[min(24rem,calc(100vw-2rem))] pt-1.5 group-hover/row:block">
                     <div className="rounded-xl border border-line bg-white p-3 text-sm shadow-xl">
                       <p className="text-muted">
                         <span className="font-medium text-ink">
@@ -474,6 +475,8 @@ export default function Inbox() {
                           Add note
                         </Link>
                       </div>
+                    </div>
+                    </div>
                     </div>
                   </div>
                 </li>
