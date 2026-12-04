@@ -1,13 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { NavLink, Link } from "react-router";
-import { ChevronsUpDown, X, User, Settings, LogOut } from "lucide-react";
-import Avatar from "./Avatar";
-import useDismiss from "./useDismiss";
-import useClosing from "./useClosing";
+import { useEffect } from "react";
+import { NavLink } from "react-router";
+import { X } from "lucide-react";
 import Logo from "./Logo";
 import { APP_NAME } from "../brand";
 import { mainLinks, moreLinks, linksFor } from "./navLinks";
-import { ROLES, can } from "./teamRoles";
 import useData from "../useData";
 
 // badge: { open, critical } (Alerts): how many are open, red if any are critical
@@ -66,103 +62,6 @@ function SidebarLink({ link, onClick, collapsed, badge }) {
         )}
       </NavLink>
     </li>
-  );
-}
-
-// The box at the bottom of the sidebar. Clicking it opens an account menu
-// above it: who you are, and links to your profile and settings.
-function AccountMenu({ collapsed, onNavigate }) {
-  const { me } = useData();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef(null);
-  useDismiss(menuRef, () => setMenuOpen(false), menuOpen);
-  // It pops up out of the button, and back into it when closing
-  const panel = useClosing(menuOpen);
-
-  // Close the menu and (on phones) the sidebar after picking a link
-  function go() {
-    setMenuOpen(false);
-    onNavigate();
-  }
-
-  const links = [
-    { label: "My profile", icon: User, to: "/profile" },
-    // Settings is for the Super Admin only
-    ...(can(me.role, "settings")
-      ? [{ label: "Settings", icon: Settings, to: "/settings" }]
-      : []),
-  ];
-
-  return (
-    <div ref={menuRef} className="relative border-t border-line p-3">
-      {panel.shown && (
-        <div
-          className={`absolute bottom-full left-3 z-50 mb-2 w-64 rounded-xl border border-line bg-white shadow-xl ${
-            panel.closing ? "animate-pop-out-down" : "animate-pop-in-up"
-          }`}
-        >
-          {/* Who you are */}
-          <Link
-            to="/profile"
-            onClick={go}
-            className="flex items-center gap-3 rounded-t-xl border-b border-line p-4 transition hover:bg-brand/5"
-          >
-            <Avatar name={me.name} photo={me.photo} />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{me.name}</p>
-              <p className="truncate text-xs text-muted">{me.email}</p>
-              <p className="text-xs text-muted">{ROLES[me.role].label}</p>
-            </div>
-          </Link>
-
-          <div className="p-2">
-            {links.map((link) => {
-              const Icon = link.icon;
-              return (
-                <Link
-                  key={link.label}
-                  to={link.to}
-                  onClick={go}
-                  className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-muted transition hover:bg-brand/10 hover:text-brand"
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  {link.label}
-                </Link>
-              );
-            })}
-            <hr className="my-2 border-line" />
-            <Link
-              to="/login"
-              onClick={go}
-              className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-red-500 transition hover:bg-red-50"
-            >
-              <LogOut className="h-4 w-4" />
-              Log out
-            </Link>
-          </div>
-        </div>
-      )}
-
-      <button
-        type="button"
-        aria-expanded={menuOpen}
-        aria-label="Account menu"
-        onClick={() => setMenuOpen((o) => !o)}
-        title={collapsed ? me.name : undefined}
-        className={`flex w-full cursor-pointer items-center gap-3 rounded-lg p-2 text-left transition hover:bg-brand/10 active:scale-[0.98] ${
-          menuOpen ? "bg-brand/10" : ""
-        } ${collapsed ? "lg:justify-center" : ""}`}
-      >
-        <Avatar name={me.name} photo={me.photo} />
-        <div className={`min-w-0 flex-1 ${collapsed ? "lg:hidden" : ""}`}>
-          <p className="truncate text-sm font-semibold">{me.name}</p>
-          <p className="truncate text-xs text-muted">{ROLES[me.role].label}</p>
-        </div>
-        <ChevronsUpDown
-          className={`h-4 w-4 shrink-0 text-muted ${collapsed ? "lg:hidden" : ""}`}
-        />
-      </button>
-    </div>
   );
 }
 
@@ -239,8 +138,6 @@ export default function Sidebar({ open, onClose, collapsed }) {
             ))}
           </ul>
         </nav>
-
-        <AccountMenu collapsed={collapsed} onNavigate={onClose} />
       </aside>
     </>
   );
