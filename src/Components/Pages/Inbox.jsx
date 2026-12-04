@@ -404,86 +404,82 @@ export default function Inbox() {
         </div>
       ) : (
         <>
-          {/* A thin row per ticket, like Freshdesk: who it's from, then the
-              subject, number and a preview. Hovering a row opens a small
-              panel with who submitted it, when, the note, and quick actions. */}
-          <div className="overflow-hidden rounded-xl border border-line bg-white">
-            <ul className="divide-y divide-line">
-              {shown.map((t) => {
-                const preview = (t.description || t.subject || "").trim();
-                return (
-                  <li
-                    key={t.id}
-                    className={`group ${isOverdue(t) ? "border-l-2 border-l-red-400" : ""}`}
+          {/* A thin row per ticket with space between them, like Freshdesk.
+              Hovering a row pops up a small floating box with the details —
+              it floats over the list instead of pushing the rows apart. */}
+          <ul className="flex flex-col gap-2">
+            {shown.map((t) => {
+              const preview = (t.description || t.subject || "").trim();
+              return (
+                <li key={t.id} className="group relative">
+                  <div
+                    onClick={() => openTicket(t)}
+                    className={`flex cursor-pointer items-center gap-3 rounded-lg border bg-white px-4 py-3 text-sm transition hover:border-brand/30 hover:bg-brand/5 ${
+                      isOverdue(t) ? "border-red-200" : "border-line"
+                    }`}
                   >
-                    <div
-                      onClick={() => openTicket(t)}
-                      className="cursor-pointer px-4 py-2.5 transition hover:bg-brand/5"
-                    >
-                      {/* The row */}
-                      <div className="flex items-center gap-3 text-sm">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[t.priority] ?? "bg-slate-300"}`}
-                          title={PRIORITIES[t.priority]?.label}
-                        />
-                        <span className="w-28 shrink-0 truncate text-muted sm:w-44">
-                          {t.requester.name}
-                        </span>
-                        <p className="min-w-0 flex-1 truncate">
-                          <span className="font-semibold transition group-hover:text-brand">
-                            {t.subject}
-                          </span>
-                          <span className="text-muted"> #{t.id}</span>
-                          {preview && (
-                            <span className="text-muted"> – {preview}</span>
-                          )}
-                        </p>
-                      </div>
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[t.priority] ?? "bg-slate-300"}`}
+                      title={PRIORITIES[t.priority]?.label}
+                    />
+                    <span className="w-28 shrink-0 truncate text-muted sm:w-44">
+                      {t.requester.name}
+                    </span>
+                    <p className="min-w-0 flex-1 truncate">
+                      <span className="font-semibold transition group-hover:text-brand">
+                        {t.subject}
+                      </span>
+                      <span className="text-muted"> #{t.id}</span>
+                      {preview && (
+                        <span className="text-muted"> – {preview}</span>
+                      )}
+                    </p>
+                  </div>
 
-                      {/* Opens on hover: who submitted it, when, the note and actions */}
-                      <div className="hidden group-hover:block">
-                        <div className="mt-2.5 border-t border-line pt-2.5 pl-5 text-sm">
-                          <p className="text-muted">
-                            <span className="font-medium text-ink">
-                              {t.requester.name}
-                            </span>{" "}
-                            submitted this ticket · {timeAgo(t.createdAt)} (
-                            {formatDateTime(t.createdAt)})
-                          </p>
-                          <p className="mt-1.5 max-h-24 overflow-hidden whitespace-pre-line text-ink/90">
-                            {preview}
-                          </p>
-                          <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                            <StatusBadge status={t.status} />
-                            <DueLabel ticket={t} />
-                            <AssigneeLabel id={t.assignee} />
-                          </div>
-                          <div className="mt-3 flex items-center gap-5 text-sm font-medium text-brand">
-                            <Link
-                              to={`/tickets/${t.id}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="flex items-center gap-1.5 hover:underline"
-                            >
-                              <Reply className="h-4 w-4" />
-                              Reply
-                            </Link>
-                            <Link
-                              to={`/tickets/${t.id}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="flex items-center gap-1.5 hover:underline"
-                            >
-                              <StickyNote className="h-4 w-4" />
-                              Add note
-                            </Link>
-                          </div>
-                        </div>
+                  {/* The floating pop-up (small), shown on hover */}
+                  <div className="absolute left-8 top-full z-30 hidden w-[min(24rem,calc(100vw-2rem))] pt-1.5 group-hover:block">
+                    <div className="rounded-xl border border-line bg-white p-3 text-sm shadow-xl">
+                      <p className="text-muted">
+                        <span className="font-medium text-ink">
+                          {t.requester.name}
+                        </span>{" "}
+                        submitted this ticket · {timeAgo(t.createdAt)}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {formatDateTime(t.createdAt)}
+                      </p>
+                      <p className="mt-2 max-h-20 overflow-hidden whitespace-pre-line text-ink/90">
+                        {preview}
+                      </p>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        <StatusBadge status={t.status} />
+                        <DueLabel ticket={t} />
+                        <AssigneeLabel id={t.assignee} />
+                      </div>
+                      <div className="mt-3 flex items-center gap-5 text-sm font-medium text-brand">
+                        <Link
+                          to={`/tickets/${t.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1.5 hover:underline"
+                        >
+                          <Reply className="h-4 w-4" />
+                          Reply
+                        </Link>
+                        <Link
+                          to={`/tickets/${t.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1.5 hover:underline"
+                        >
+                          <StickyNote className="h-4 w-4" />
+                          Add note
+                        </Link>
                       </div>
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
 
           <Pagination
             page={currentPage}

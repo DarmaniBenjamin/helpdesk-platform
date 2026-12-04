@@ -4,6 +4,7 @@ import {
   BookUser,
   UserCheck,
   ClipboardCheck,
+  Gauge,
   Zap,
   MessageSquareText,
   Users,
@@ -43,6 +44,12 @@ export const mainLinks = [
     path: "/review",
     icon: ClipboardCheck,
     permission: "review",
+  },
+  {
+    label: "Performance & Feedback",
+    path: "/performance",
+    icon: Gauge,
+    permission: "reports",
   },
 ];
 
