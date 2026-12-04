@@ -30,6 +30,7 @@ import { requireRole } from "./auth.js";
 import { ADMINS, STAFF } from "./permissions.js";
 import { BadInput } from "./validate.js";
 import { getSla } from "./sla.js";
+import { importAttachments, downloadToBuffer } from "./freshdeskAttachments.js";
 
 export const importRouter = Router();
 
@@ -580,4 +581,18 @@ export async function saveTeamLinks(links) {
 
 importRouter.post("/teams", requireRole(...ADMINS), async (req, res) => {
   res.json(await saveTeamLinks(req.body?.links));
+});
+
+// ================================================================
+// POST /api/import/attachments   { tickets: [...] }
+// ================================================================
+// Brings over the files on tickets that were just imported. The browser
+// sends the tickets (with each message's attachments as { name, size, url });
+// the server downloads each file from Freshdesk and stores it on the
+// matching message. Done here, on the server, because that's where the
+// uploads folder is. Runs after the tickets are saved.
+
+importRouter.post("/attachments", requireRole(...ADMINS), async (req, res) => {
+  const tickets = Array.isArray(req.body?.tickets) ? req.body.tickets : [];
+  res.json(await importAttachments(tickets, downloadToBuffer));
 });

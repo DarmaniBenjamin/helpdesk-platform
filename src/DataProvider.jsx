@@ -590,11 +590,13 @@ export default function DataProvider({ children }) {
     newReminders = [],
     onProgress,
     peopleLinks = [],
+    teamLinks = [],
   ) {
     const totals = {
       customers: { added: 0, updated: 0, skipped: 0 },
       tickets: { added: 0, updated: 0, skipped: 0 },
       reminders: { added: 0, updated: 0, skipped: 0 },
+      files: { added: 0, skipped: 0, failed: 0 },
       problems: [],
     };
 
@@ -654,6 +656,43 @@ export default function DataProvider({ children }) {
         setTeam(await api("/team"));
       } catch {
         // Not fatal to the import — the tickets still came in.
+      }
+    }
+
+    // Remember which Freshdesk group each matched department is, so a later
+    // import maps that group's tickets by ID (the same idea as agents).
+    if (teamLinks.length > 0) {
+      try {
+        await api("/import/teams", {
+          method: "POST",
+          body: { links: teamLinks },
+        });
+      } catch {
+        // Not fatal — the tickets still came in.
+      }
+    }
+
+    // Bring over the files on tickets (photos, PDFs, documents…). The server
+    // downloads each one from Freshdesk and puts it on the right message, so
+    // it shows on the ticket like a file added here. Done in batches, after
+    // the tickets are saved, so the messages exist to attach to.
+    const withFiles = ticketsToSend.filter((t) =>
+      (t.messages ?? []).some((m) => m.attachments?.length),
+    );
+    for (let i = 0; i < withFiles.length; i += 20) {
+      onProgress?.(
+        `Downloading attachments… ${Math.min(i + 20, withFiles.length)} of ${withFiles.length} tickets`,
+      );
+      try {
+        const r = await api("/import/attachments", {
+          method: "POST",
+          body: { tickets: withFiles.slice(i, i + 20) },
+        });
+        totals.files.added += r.added ?? 0;
+        totals.files.skipped += r.skipped ?? 0;
+        totals.files.failed += r.failed ?? 0;
+      } catch {
+        // Not fatal — the tickets and their text still came in.
       }
     }
 

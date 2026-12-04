@@ -697,6 +697,14 @@ export default function FreshdeskImport() {
       const peopleLinks = Object.entries(matching?.people ?? {})
         .filter(([key, userId]) => userId && /^\d+$/.test(key))
         .map(([key, userId]) => ({ userId, freshdeskAgentId: Number(key) }));
+      // Which Freshdesk group each matched department is, so a later import
+      // maps that group's tickets by ID (the same as agents above).
+      const teamLinks = Object.entries(matching?.teams ?? {})
+        .filter(([key, deptId]) => deptId && /^\d+$/.test(key))
+        .map(([key, deptId]) => ({
+          departmentId: deptId,
+          freshdeskGroupId: Number(key),
+        }));
       const saved = await saveImport(
         plan.contacts.contacts,
         plan.converted.tickets,
@@ -704,11 +712,13 @@ export default function FreshdeskImport() {
         plan.converted.reminders,
         setImporting,
         peopleLinks,
+        teamLinks,
       );
       setResult({
         customers: saved.customers,
         tickets: saved.tickets,
         reminders: saved.reminders,
+        files: saved.files,
         problems: [...plan.problems, ...saved.problems],
       });
       setSource(null);
@@ -831,6 +841,9 @@ export default function FreshdeskImport() {
                     ? `, ${result.reminders.skipped} already there`
                     : ""}
                 </li>
+              )}
+              {result.files?.added > 0 && (
+                <li>Attachments: {result.files.added} added</li>
               )}
             </ul>
             {result.problems.length > 0 && (
