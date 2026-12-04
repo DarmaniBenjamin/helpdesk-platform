@@ -6,6 +6,8 @@ import {
   X,
   Inbox as InboxIcon,
   MailQuestion,
+  Reply,
+  StickyNote,
 } from "lucide-react";
 import useDismiss from "../useDismiss";
 import StatusBadge from "../StatusBadge";
@@ -22,6 +24,7 @@ import {
   AGENTS,
   isDone,
   isOverdue,
+  timeAgo,
   findAgent,
 } from "../../data";
 
@@ -32,6 +35,22 @@ const PRIORITY_DOT = {
   3: "bg-amber-500",
   4: "bg-red-500",
 };
+
+// "Thu, 3 Dec 2026 at 12:07 PM" — the full moment a ticket came in
+function formatDateTime(time) {
+  try {
+    return new Date(time).toLocaleString(undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
 
 // The tabs across the top. "active" means anything not resolved/closed.
 // "unassigned" is the queue of new work nobody has picked up yet, like
@@ -207,9 +226,10 @@ export default function Inbox() {
         </Link>
       )}
 
-      {/* Status tabs: scroll sideways on small screens */}
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <div className="flex w-max gap-1 rounded-lg border border-line bg-white p-1">
+      {/* Tabs on the left, the Filters button pinned at the far right — one row */}
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1 overflow-x-auto">
+          <div className="flex w-max gap-1 rounded-lg border border-line bg-white p-1">
           {TABS.map((t) => {
             const count = filtered.filter((ticket) =>
               matchesTab(ticket, t.id),
@@ -234,30 +254,10 @@ export default function Inbox() {
               </button>
             );
           })}
-        </div>
-      </div>
-
-      {/* Toolbar: how many on the left, one Filters button on the right.
-          The search is up in the top bar — one search for the whole app. */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          {/* What you searched for, with a way to clear it */}
-          {search && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 py-1 pl-3 pr-1.5 text-xs font-medium text-brand">
-              Results for “{search}”
-              <button
-                type="button"
-                onClick={clearSearch}
-                aria-label="Clear search"
-                className="flex cursor-pointer items-center rounded-full p-0.5 transition hover:bg-brand/20"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </span>
-          )}
+          </div>
         </div>
 
-        <div ref={filtersRef} className="relative">
+        <div ref={filtersRef} className="relative shrink-0">
           <button
             type="button"
             onClick={() => setFiltersOpen((o) => !o)}
@@ -358,6 +358,23 @@ export default function Inbox() {
         </div>
       </div>
 
+      {/* What you searched for, with a way to clear it */}
+      {search && (
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 py-1 pl-3 pr-1.5 text-xs font-medium text-brand">
+            Results for “{search}”
+            <button
+              type="button"
+              onClick={clearSearch}
+              aria-label="Clear search"
+              className="flex cursor-pointer items-center rounded-full p-0.5 transition hover:bg-brand/20"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        </div>
+      )}
+
       {results.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-line bg-white px-6 py-14 text-center">
           <InboxIcon className="h-8 w-8 text-muted" />
@@ -387,50 +404,86 @@ export default function Inbox() {
         </div>
       ) : (
         <>
-          {/* One clean list: a spaced row per ticket. Priority shows as a
-              colour on the left; status, due and who it's on sit on the
-              right and tuck away on smaller screens. */}
-          <ul className="flex flex-col gap-2">
-            {shown.map((t) => (
-              <li key={t.id} className="min-w-0">
-                <div
-                  onClick={() => openTicket(t)}
-                  className={`group flex cursor-pointer items-center gap-3 rounded-xl border bg-white px-4 py-3.5 transition hover:border-brand/30 hover:bg-brand/5 active:scale-[0.99] ${
-                    isOverdue(t) ? "border-red-200" : "border-line"
-                  }`}
-                >
-                  {/* Priority, as a dot */}
-                  <span
-                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${PRIORITY_DOT[t.priority] ?? "bg-slate-300"}`}
-                    title={PRIORITIES[t.priority]?.label}
-                  />
+          {/* A thin row per ticket, like Freshdesk: who it's from, then the
+              subject, number and a preview. Hovering a row opens a small
+              panel with who submitted it, when, the note, and quick actions. */}
+          <div className="overflow-hidden rounded-xl border border-line bg-white">
+            <ul className="divide-y divide-line">
+              {shown.map((t) => {
+                const preview = (t.description || t.subject || "").trim();
+                return (
+                  <li
+                    key={t.id}
+                    className={`group ${isOverdue(t) ? "border-l-2 border-l-red-400" : ""}`}
+                  >
+                    <div
+                      onClick={() => openTicket(t)}
+                      className="cursor-pointer px-4 py-2.5 transition hover:bg-brand/5"
+                    >
+                      {/* The row */}
+                      <div className="flex items-center gap-3 text-sm">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[t.priority] ?? "bg-slate-300"}`}
+                          title={PRIORITIES[t.priority]?.label}
+                        />
+                        <span className="w-28 shrink-0 truncate text-muted sm:w-44">
+                          {t.requester.name}
+                        </span>
+                        <p className="min-w-0 flex-1 truncate">
+                          <span className="font-semibold transition group-hover:text-brand">
+                            {t.subject}
+                          </span>
+                          <span className="text-muted"> #{t.id}</span>
+                          {preview && (
+                            <span className="text-muted"> – {preview}</span>
+                          )}
+                        </p>
+                      </div>
 
-                  {/* Subject + who it's from */}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium transition group-hover:text-brand">
-                      <span className="mr-2 text-muted">#{t.id}</span>
-                      {t.subject}
-                    </p>
-                    <p className="truncate text-sm text-muted">
-                      {t.requester.name}
-                      {t.requester.company && ` · ${t.requester.company}`}
-                    </p>
-                  </div>
-
-                  {/* Status, due, assignee — hidden on the narrowest screens */}
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span className="hidden sm:block">
-                      <StatusBadge status={t.status} />
-                    </span>
-                    <DueLabel ticket={t} />
-                    <span className="hidden md:block">
-                      <AssigneeLabel id={t.assignee} />
-                    </span>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+                      {/* Opens on hover: who submitted it, when, the note and actions */}
+                      <div className="hidden group-hover:block">
+                        <div className="mt-2.5 border-t border-line pt-2.5 pl-5 text-sm">
+                          <p className="text-muted">
+                            <span className="font-medium text-ink">
+                              {t.requester.name}
+                            </span>{" "}
+                            submitted this ticket · {timeAgo(t.createdAt)} (
+                            {formatDateTime(t.createdAt)})
+                          </p>
+                          <p className="mt-1.5 max-h-24 overflow-hidden whitespace-pre-line text-ink/90">
+                            {preview}
+                          </p>
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                            <StatusBadge status={t.status} />
+                            <DueLabel ticket={t} />
+                            <AssigneeLabel id={t.assignee} />
+                          </div>
+                          <div className="mt-3 flex items-center gap-5 text-sm font-medium text-brand">
+                            <Link
+                              to={`/tickets/${t.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex items-center gap-1.5 hover:underline"
+                            >
+                              <Reply className="h-4 w-4" />
+                              Reply
+                            </Link>
+                            <Link
+                              to={`/tickets/${t.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex items-center gap-1.5 hover:underline"
+                            >
+                              <StickyNote className="h-4 w-4" />
+                              Add note
+                            </Link>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
 
           <Pagination
             page={currentPage}
