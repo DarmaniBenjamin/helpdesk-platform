@@ -124,7 +124,10 @@ export default function Topbar({ onMenuClick, onToggleSidebar }) {
     e.preventDefault();
     const text = query.trim();
     if (!text) return;
+    // Go to the results (a new history entry, so Back returns to the list as
+    // it was), then clear and close the box so it's ready for next time.
     navigate(`/inbox?search=${encodeURIComponent(text)}`);
+    setQuery("");
     setSearchOpen(false);
   }
 
