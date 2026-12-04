@@ -44,6 +44,7 @@ import {
   savePeopleLinks,
   saveTeamLinks,
 } from "./import.js";
+import { importAttachments, downloadToBuffer } from "./freshdeskAttachments.js";
 
 export const freshdeskImportRouter = Router();
 
@@ -384,6 +385,18 @@ async function runImport(user) {
       .map(([key, deptId]) => ({ departmentId: deptId, freshdeskGroupId: Number(key) }));
     await saveTeamLinks(teamLinks);
 
+    // Bring over the files on tickets (photos, PDFs, documents…). This
+    // downloads each one from Freshdesk and stores it on the matching
+    // message, so it shows on the ticket like a file added here. Runs after
+    // the tickets are saved, and skips files already imported.
+    await patchJob({ progress: { message: "Downloading attachments…" } });
+    const fileProgress = throttledProgress();
+    const fileRes = await importAttachments(converted.tickets, downloadToBuffer, {
+      signal: abort.signal,
+      onProgress: ({ added }) =>
+        fileProgress({ message: `Downloading attachments… ${added} so far` }),
+    });
+
     await patchJob({
       status: "done",
       secret: null, // the key isn't needed any more
@@ -393,6 +406,7 @@ async function runImport(user) {
         customers: custRes,
         tickets: tickRes,
         reminders: remRes,
+        files: fileRes,
         problems: [...contacts.skipped, ...converted.skipped].slice(0, 100),
       },
     });

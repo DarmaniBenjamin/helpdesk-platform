@@ -554,6 +554,20 @@ export function guessDepartment(group, departments) {
   return close.length === 1 ? close[0].id : "";
 }
 
+// Freshdesk attachments -> a small {name, size, url} the server import
+// downloads and stores. Freshdesk gives each one a short-lived
+// attachment_url; the server fetches it during the import.
+export function normalizeAttachments(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((a) => ({
+      name: String(a?.name ?? a?.file_name ?? "file"),
+      size: Number(a?.size) || 0,
+      url: String(a?.attachment_url ?? a?.url ?? ""),
+    }))
+    .filter((a) => a.url);
+}
+
 // Freshdesk conversations -> this app's messages.
 // `teamName` is the ticket's Freshdesk group (e.g. "Network Administration +
 // IT Support Team"), used to name an agent note when the individual agent
@@ -580,6 +594,7 @@ function convertMessages(list, customerName, teamName = "") {
             "Agent"),
       body: String(c.body_text ?? c.body ?? c.text ?? "").trim(),
       at: toTime(c.created_at ?? c.at, Date.now()),
+      attachments: normalizeAttachments(c.attachments),
     };
   });
 }
@@ -713,6 +728,8 @@ export function convertTickets(
         author: customer.name,
         body: description || subject,
         at: createdAt,
+        // The original request's attachments live on the ticket itself
+        attachments: normalizeAttachments(r.attachments),
       },
       ...conversation,
     ].map((m, i) => ({ ...m, id: i + 1 }));
