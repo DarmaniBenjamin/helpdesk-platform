@@ -981,56 +981,6 @@ export default function TicketDetail() {
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={goBack}
-          className="flex w-fit cursor-pointer items-center gap-1.5 text-sm text-muted transition hover:text-brand"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </button>
-        <div>
-          <p className="text-sm font-medium text-muted">Ticket #{ticket.id}</p>
-          <h1 className="mt-1 text-xl font-semibold sm:text-2xl">
-            {ticket.subject}
-          </h1>
-          <CustomerLine
-            customer={customer}
-            location={
-              // The customer's saved location (from their customer record)
-              customers.find((c) => c.id === ticket.customerId)?.location
-            }
-            otherOpen={otherOpen}
-          />
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <StatusBadge status={ticket.status} />
-            <PriorityBadge priority={ticket.priority} />
-            <DueLabel ticket={ticket} />
-            <span className="text-sm text-muted">
-              Opened {timeAgo(ticket.createdAt)}{" "}
-              {ticket.source === "agent"
-                ? "by the team"
-                : `via ${SOURCES[ticket.source] ?? ticket.source}`}
-            </span>
-          </div>
-          {/* Tags, e.g. brought over from Freshdesk */}
-          {ticket.tags?.length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-1.5">
-              {ticket.tags.map((tag) => (
-                <li
-                  key={tag}
-                  className="flex items-center gap-1 rounded-md bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand"
-                >
-                  <Tag className="h-3 w-3" />
-                  {tag}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
       {changeError && (
         <p
           role="alert"
@@ -1114,8 +1064,60 @@ export default function TicketDetail() {
           )}
         </aside>
 
-        {/* Left side: the conversation */}
+        {/* Left side: the header (so the details panel on the right lines up
+            with the Back button) and then the conversation */}
         <section className="flex min-w-0 flex-col gap-4 lg:order-1">
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={goBack}
+              className="flex w-fit cursor-pointer items-center gap-1.5 text-sm text-muted transition hover:text-brand"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
+            <div>
+              <p className="text-sm font-medium text-muted">
+                Ticket #{ticket.id}
+              </p>
+              <h1 className="mt-1 text-xl font-semibold sm:text-2xl">
+                {ticket.subject}
+              </h1>
+              <CustomerLine
+                customer={customer}
+                location={
+                  // The customer's saved location (from their customer record)
+                  customers.find((c) => c.id === ticket.customerId)?.location
+                }
+                otherOpen={otherOpen}
+              />
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <StatusBadge status={ticket.status} />
+                <PriorityBadge priority={ticket.priority} />
+                <DueLabel ticket={ticket} />
+                <span className="text-sm text-muted">
+                  Opened {timeAgo(ticket.createdAt)}{" "}
+                  {ticket.source === "agent"
+                    ? "by the team"
+                    : `via ${SOURCES[ticket.source] ?? ticket.source}`}
+                </span>
+              </div>
+              {/* Tags, e.g. brought over from Freshdesk */}
+              {ticket.tags?.length > 0 && (
+                <ul className="mt-3 flex flex-wrap gap-1.5">
+                  {ticket.tags.map((tag) => (
+                    <li
+                      key={tag}
+                      className="flex items-center gap-1 rounded-md bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand"
+                    >
+                      <Tag className="h-3 w-3" />
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
           {/* Only the messages and notes. Changes (status, assigned,
               priority...) aren't shown here: they go to the bell. */}
           {!ticket.messages && (
