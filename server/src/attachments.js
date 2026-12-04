@@ -89,10 +89,17 @@ const SHOWN_IN_PAGE = new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp"]);
 // Audio the browser can play in the page (AMR can't be played, only downloaded)
 const PLAYED_IN_PAGE = new Set(["wav", "mp3", "m4a", "ogg", "opus", "aac"]);
 
-const endingOf = (name) => path.extname(name).slice(1).toLowerCase();
+export const endingOf = (name) => path.extname(name).slice(1).toLowerCase();
+
+// Is this a kind of file Uplink accepts? (Same rule as uploads, so an
+// imported file behaves exactly like one added here.) Used by the Freshdesk
+// import to skip anything Uplink wouldn't allow.
+export function attachmentAllowed(name) {
+  return Boolean(FILE_TYPES[endingOf(name)]);
+}
 
 // A tidy file name: no folders, no odd characters, not too long
-function cleanFileName(name) {
+export function cleanFileName(name) {
   const base = path
     .basename(String(name || "file"))
     // eslint-disable-next-line no-control-regex -- control characters are taken out on purpose

@@ -494,6 +494,12 @@ function ImportResult({ result }) {
         {line("Customers", result.customers)}
         {line("Tickets", result.tickets)}
         {line("Reminders", result.reminders)}
+        {result.files?.added ? (
+          <li>
+            <span className="font-medium">Attachments:</span>{" "}
+            {result.files.added} added
+          </li>
+        ) : null}
       </ul>
       {result.problems?.length > 0 && (
         <p className="flex items-start gap-1.5 text-xs text-amber-700">

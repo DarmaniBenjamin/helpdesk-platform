@@ -146,6 +146,14 @@ mock.module("../src/import.js", {
   },
 });
 
+// ---- attachment import: stubbed (its real module needs the uploads stack) ----
+mock.module("../src/freshdeskAttachments.js", {
+  namedExports: {
+    importAttachments: async () => ({ added: 0, skipped: 0, failed: 0 }),
+    downloadToBuffer: async () => Buffer.alloc(0),
+  },
+});
+
 const { freshdeskImportRouter } = await import("../src/freshdeskImport.js");
 void freshdeskImportRouter; // importing registers the routes
 
