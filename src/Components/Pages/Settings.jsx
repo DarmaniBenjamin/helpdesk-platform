@@ -1,25 +1,8 @@
 import { useSearchParams } from "react-router";
 import { ArrowDownToLine, Lock, ShieldCheck } from "lucide-react";
 import FreshdeskImport from "../FreshdeskImport";
-import ServerImport from "../ServerImport";
 import BackupRestore from "../BackupRestore";
 import DomainSettings from "../DomainSettings";
-
-// The import tab: the server-side import first (start it and walk away —
-// best from a phone), then the in-this-browser import below.
-function ImportPanel() {
-  return (
-    <div className="flex flex-col gap-6">
-      <ServerImport />
-      <div className="flex items-center gap-3 text-xs text-muted">
-        <span className="h-px flex-1 bg-line" />
-        or do it in this browser
-        <span className="h-px flex-1 bg-line" />
-      </div>
-      <FreshdeskImport />
-    </div>
-  );
-}
 
 // The tabs across the top. The open tab is kept in the address
 // (/settings?tab=backup) so refreshing or sharing the link keeps it.
@@ -46,7 +29,7 @@ const TABS = [
 
 // What each tab shows
 const PANELS = {
-  import: ImportPanel,
+  import: FreshdeskImport,
   backup: BackupRestore,
   domain: DomainSettings,
 };
