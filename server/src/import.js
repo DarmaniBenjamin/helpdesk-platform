@@ -594,5 +594,18 @@ importRouter.post("/teams", requireRole(...ADMINS), async (req, res) => {
 
 importRouter.post("/attachments", requireRole(...ADMINS), async (req, res) => {
   const tickets = Array.isArray(req.body?.tickets) ? req.body.tickets : [];
-  res.json(await importAttachments(tickets, downloadToBuffer));
+  try {
+    res.json(await importAttachments(tickets, downloadToBuffer));
+  } catch (err) {
+    // Report it instead of a bare 500 the browser swallows silently
+    console.error("Import attachments", err);
+    res.json({
+      found: 0,
+      added: 0,
+      skipped: 0,
+      failed: 0,
+      noMatch: 0,
+      problems: [`server error: ${err?.message ?? "unknown"}`],
+    });
+  }
 });

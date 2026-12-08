@@ -50,15 +50,19 @@ export async function importAttachments(
   download = downloadToBuffer,
   { onProgress = () => {}, signal } = {},
 ) {
+  let found = 0; // attachment entries seen in the input
   let added = 0;
   let skipped = 0;
   let failed = 0;
+  let noMatch = 0; // couldn't line the file up with a saved message
+  const problems = []; // a few human-readable reasons, for diagnosis
 
   for (const t of tickets ?? []) {
     if (signal?.aborted) break;
     const withFiles = (t.messages ?? []).filter(
       (m) => Array.isArray(m.attachments) && m.attachments.length,
     );
+    found += withFiles.reduce((n, m) => n + m.attachments.length, 0);
     if (!withFiles.length) continue;
 
     // The ticket's saved messages, to attach each file to the right one
@@ -77,8 +81,10 @@ export async function importAttachments(
     for (const m of withFiles) {
       const messageId = byKey.get(storedKey(new Date(Number(m.at)).getTime(), m.body));
       if (!messageId) {
-        // couldn't line the message up (shouldn't normally happen)
-        skipped += m.attachments.length;
+        // couldn't line the message up with a saved one
+        noMatch += m.attachments.length;
+        if (problems.length < 10)
+          problems.push(`#${t.id}: no matching message for a file`);
         continue;
       }
       // What's already on this message, so a re-import doesn't duplicate
@@ -110,12 +116,17 @@ export async function importAttachments(
         try {
           buf = await download(att.url, signal);
         } catch (err) {
-          if (err?.name === "AbortError") return { added, skipped, failed };
+          if (err?.name === "AbortError")
+            return { found, added, skipped, failed, noMatch, problems };
           failed += 1;
+          if (problems.length < 10)
+            problems.push(`#${t.id} ${name}: download failed (${err?.message ?? "error"})`);
           continue;
         }
         if (!buf?.length) {
           failed += 1;
+          if (problems.length < 10)
+            problems.push(`#${t.id} ${name}: downloaded empty`);
           continue;
         }
         const storageKey = `${crypto.randomUUID()}.${endingOf(name) || "bin"}`;
@@ -140,5 +151,5 @@ export async function importAttachments(
       }
     }
   }
-  return { added, skipped, failed };
+  return { found, added, skipped, failed, noMatch, problems };
 }

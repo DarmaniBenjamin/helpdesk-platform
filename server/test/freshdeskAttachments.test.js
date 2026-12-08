@@ -83,7 +83,10 @@ test("downloads a file and links it to the matching message", async () => {
     },
   ];
   const res = await importAttachments(tickets, async () => Buffer.from("hello"), {});
-  assert.deepEqual(res, { added: 1, skipped: 0, failed: 0 });
+  assert.equal(res.found, 1);
+  assert.equal(res.added, 1);
+  assert.equal(res.skipped, 0);
+  assert.equal(res.failed, 0);
   assert.equal(attRows.length, 1);
   assert.equal(attRows[0].messageId, 501);
   assert.equal(attRows[0].fileName, "note.pdf");
@@ -120,7 +123,7 @@ test("counts files it can't place on a message", async () => {
     { id: 10, messages: [{ at: 9999, body: "no match", attachments: [{ name: "a.pdf", url: "u://a" }, { name: "b.pdf", url: "u://b" }] }] },
   ];
   const res = await importAttachments(tickets, async () => Buffer.from("x"), {});
-  assert.equal(res.skipped, 2);
+  assert.equal(res.noMatch, 2);
   assert.equal(res.added, 0);
 });
 

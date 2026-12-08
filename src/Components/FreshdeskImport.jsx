@@ -842,8 +842,31 @@ export default function FreshdeskImport() {
                     : ""}
                 </li>
               )}
-              {result.files?.added > 0 && (
-                <li>Attachments: {result.files.added} added</li>
+              {(result.files?.found > 0 ||
+                result.files?.added > 0 ||
+                result.files?.problems?.length > 0) && (
+                <li>
+                  Attachments: {result.files.added ?? 0} added
+                  {result.files.found
+                    ? ` of ${result.files.found} found`
+                    : ""}
+                  {result.files.skipped
+                    ? `, ${result.files.skipped} already there`
+                    : ""}
+                  {result.files.noMatch
+                    ? `, ${result.files.noMatch} couldn't be placed`
+                    : ""}
+                  {result.files.failed
+                    ? `, ${result.files.failed} failed to download`
+                    : ""}
+                  {result.files.problems?.length > 0 && (
+                    <ul className="ml-4 mt-1 list-disc text-xs text-muted">
+                      {result.files.problems.slice(0, 5).map((p, i) => (
+                        <li key={i}>{p}</li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
               )}
             </ul>
             {result.problems.length > 0 && (

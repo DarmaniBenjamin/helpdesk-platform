@@ -596,7 +596,7 @@ export default function DataProvider({ children }) {
       customers: { added: 0, updated: 0, skipped: 0 },
       tickets: { added: 0, updated: 0, skipped: 0 },
       reminders: { added: 0, updated: 0, skipped: 0 },
-      files: { added: 0, skipped: 0, failed: 0 },
+      files: { found: 0, added: 0, skipped: 0, failed: 0, noMatch: 0, problems: [] },
       problems: [],
     };
 
@@ -688,11 +688,19 @@ export default function DataProvider({ children }) {
           method: "POST",
           body: { tickets: withFiles.slice(i, i + 20) },
         });
+        totals.files.found += r.found ?? 0;
         totals.files.added += r.added ?? 0;
         totals.files.skipped += r.skipped ?? 0;
         totals.files.failed += r.failed ?? 0;
-      } catch {
-        // Not fatal — the tickets and their text still came in.
+        totals.files.noMatch += r.noMatch ?? 0;
+        if (Array.isArray(r.problems))
+          totals.files.problems.push(...r.problems.slice(0, 10));
+      } catch (err) {
+        // Not fatal — the tickets and their text still came in — but record
+        // it so it shows in the result instead of vanishing.
+        totals.files.failed += 1;
+        if (totals.files.problems.length < 10)
+          totals.files.problems.push(`request failed: ${err.message}`);
       }
     }
 
