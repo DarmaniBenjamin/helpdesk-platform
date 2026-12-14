@@ -714,7 +714,10 @@ export function convertTickets(
           : String(groupValue);
     const teamName =
       (group !== null ? groupNames.get(group) : "") ||
-      (typeof groupValue === "object" ? (groupValue.name ?? "") : "");
+      // typeof null === "object", so guard against a ticket with no group
+      (groupValue && typeof groupValue === "object"
+        ? (groupValue.name ?? "")
+        : "");
 
     // The first message is the customer's original request
     const conversation = convertMessages(
