@@ -44,20 +44,30 @@ driveRouter.get("/", async (req, res) => {
 driveRouter.post("/", async (req, res) => {
   const { clientId, clientSecret, refreshToken, folderId, enabled } =
     req.body ?? {};
-  await saveDriveConfig({
-    clientId,
-    clientSecret,
-    refreshToken,
-    folderId,
-    enabled,
-  });
+  try {
+    await saveDriveConfig({
+      clientId,
+      clientSecret,
+      refreshToken,
+      folderId,
+      enabled,
+    });
+  } catch (err) {
+    throw new BadInput(`Couldn't save: ${err.message}`);
+  }
   const status = await getDriveStatus();
   res.json({ ...status, onServer: await localCount() });
 });
 
-// Check the saved values actually work (swap a token, open the folder)
+// Check the saved values actually work (swap a token, open the folder).
+// Surface Google's real reason instead of a generic 500.
 driveRouter.post("/test", async (req, res) => {
-  const result = await testDrive();
+  let result;
+  try {
+    result = await testDrive();
+  } catch (err) {
+    throw new BadInput(err.message);
+  }
   res.json({ ok: true, folderName: result.folderName });
 });
 
