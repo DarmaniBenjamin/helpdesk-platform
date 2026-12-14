@@ -118,7 +118,9 @@ export default function FreshdeskConnect({ onFetched }) {
         setNotice(
           "Nothing new or changed in Freshdesk: everything here is up to date.",
         );
-      else onFetched(data, `${domain}.freshdesk.com`);
+      // Pass the live connection up too, so the import can refresh each
+      // file's short-lived Freshdesk link right before downloading it.
+      else onFetched(data, `${domain}.freshdesk.com`, connection);
     } catch (err) {
       if (err.name !== "AbortError")
         setError(
