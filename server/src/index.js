@@ -47,6 +47,7 @@ import {
 import { remindersRouter, startReminders } from "./reminders.js";
 import { locationRouter } from "./location.js";
 import { freshdeskRouter } from "./freshdesk.js";
+import { freshdeskImportRouter } from "./freshdeskImport.js";
 import { slaRouter } from "./sla.js";
 import { requestsRouter } from "./requests.js";
 import { domainsRouter, seedSiteDomains } from "./domains.js";
@@ -319,6 +320,7 @@ app.use("/api/maintenance/settings", maintenanceSettingsRouter); // Maintenance 
 app.use("/api/maintenance", maintenanceCallbacksRouter); // back from GitHub / OpenAI (Super Admin)
 app.use("/api/feedback", feedbackRouter); // "how did we do?" links (no sign-in)
 app.use("/freshdesk-api", freshdeskRouter); // reading from Freshdesk (Admins)
+app.use("/api/freshdesk-import", freshdeskImportRouter); // server-side import (Admins)
 
 // Anything else under /api that doesn't exist
 app.use("/api", (req, res) => {
