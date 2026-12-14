@@ -15,16 +15,21 @@ const fullButton =
 // The password is checked by the server. Coming here while signed in (the
 // "Log out" links) signs you out first.
 export default function Login() {
-  const { me, authChecked, signIn, logout } = useData();
+  const { me, authChecked, signIn, signIn2fa, logout } = useData();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [view, setView] = useState("signin"); // "signin" or "reset"
+  const [view, setView] = useState("signin"); // "signin", "2fa" or "reset"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  // Two-step sign-in: the pending token from the password step, the code
+  // being entered, and whether to skip the code on this browser next time.
+  const [pending, setPending] = useState(null);
+  const [code, setCode] = useState("");
+  const [trustDevice, setTrustDevice] = useState(false);
   // "Forgot password?" only shows once a sign-in hasn't worked
   const [showForgot, setShowForgot] = useState(false);
 
@@ -62,20 +67,55 @@ export default function Login() {
     // With "reduce motion" on, no animation: straight in
     if (!reduceMotion()) setAnimation("loading");
     try {
-      const user = await signIn(email, password);
-      signedIn.current = user;
-      // Start downloading the first page now, during the animation, so
-      // it's ready the moment the arrow has gone
-      if (user.role === "customer") import("../Portal/PortalHome");
-      else import("./Dashboard");
-      if (reduceMotion()) goHome(user.role);
-      else setAnimation("done"); // the arrow takes off, then goHome
+      const res = await signIn(email, password);
+      // Two-factor on: stop here and ask for the code (no session yet)
+      if (res.twoFactorRequired) {
+        setPending(res.pending);
+        setCode("");
+        setTrustDevice(false);
+        setView("2fa");
+        setBusy(false);
+        setAnimation(null);
+        return;
+      }
+      finishAnimation(res.user);
     } catch (err) {
       setError(err.message);
       setBusy(false);
       setAnimation((a) => (a ? "failed" : null)); // drains away
       // A wrong email or password (not "can't reach the server")
       if (err.status === 401) setShowForgot(true);
+    }
+  }
+
+  // Shared tail of a successful sign-in: start loading the first page and
+  // let the arrow fly off (or go straight in with reduce-motion).
+  function finishAnimation(user) {
+    signedIn.current = user;
+    if (user.role === "customer") import("../Portal/PortalHome");
+    else import("./Dashboard");
+    if (reduceMotion()) goHome(user.role);
+    else setAnimation("done");
+  }
+
+  // The second step: check the authenticator (or recovery) code.
+  async function handleVerify2fa(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    if (!reduceMotion()) setAnimation("loading");
+    try {
+      const user = await signIn2fa(pending, code.trim(), trustDevice);
+      finishAnimation(user);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+      setAnimation((a) => (a ? "failed" : null));
+      // The pending token timed out — back to the password step
+      if (err.status === 401 && /again/i.test(err.message)) {
+        setView("signin");
+        setPending(null);
+      }
     }
   }
 
@@ -93,6 +133,85 @@ export default function Login() {
       setError(err.message);
     }
     setBusy(false);
+  }
+
+  if (view === "2fa") {
+    return (
+      <AuthShell title="Two-step verification">
+        <button
+          type="button"
+          onClick={() => {
+            setView("signin");
+            setPending(null);
+            setError("");
+            setPassword("");
+          }}
+          className="mb-6 flex cursor-pointer items-center gap-1.5 text-sm text-muted transition hover:text-brand"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to sign in
+        </button>
+        <h1 className="text-2xl font-semibold">Enter your code</h1>
+        <p className="mt-1 text-sm text-muted">
+          Open your authenticator app and enter the 6-digit code for this
+          account.
+        </p>
+
+        <form onSubmit={handleVerify2fa} className="mt-6 flex flex-col gap-4">
+          <label className={labelClass}>
+            Authenticator code
+            <input
+              required
+              autoFocus
+              inputMode="text"
+              autoComplete="one-time-code"
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value);
+                setError("");
+              }}
+              placeholder="123456"
+              className={`${inputClass} text-center text-lg tracking-widest`}
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={trustDevice}
+              onChange={(e) => setTrustDevice(e.target.checked)}
+              className="h-4 w-4 cursor-pointer rounded border-line text-brand focus:ring-brand"
+            />
+            Trust this device for 30 days
+          </label>
+
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-600"
+            >
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button type="submit" disabled={busy} className={fullButton}>
+            {busy ? "Verifying…" : "Verify"}
+          </button>
+          <p className="text-center text-xs text-muted">
+            Lost your device? Enter one of your recovery codes above instead.
+          </p>
+        </form>
+
+        {animation && (
+          <SignInAnimation
+            status={animation}
+            onFinished={() => goHome(signedIn.current.role)}
+            onCancelled={() => setAnimation(null)}
+          />
+        )}
+      </AuthShell>
+    );
   }
 
   if (view === "reset") {

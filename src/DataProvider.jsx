@@ -483,13 +483,33 @@ export default function DataProvider({ children }) {
   // Sign in. Throws an error with the server's message (e.g. "That email
   // and password don't match.") if it fails.
   async function signIn(email, password) {
-    const { user } = await api("/auth/login", {
+    const res = await api("/auth/login", {
       method: "POST",
       body: { email, password },
+    });
+    // Two-factor on: the password isn't enough — the caller shows the code
+    // step and finishes with signIn2fa. No session yet.
+    if (res.twoFactorRequired) return res; // { twoFactorRequired, pending }
+    await startSignedIn(res.user);
+    return res; // { user }
+  }
+
+  // The second sign-in step: a 6-digit code (or a recovery code).
+  async function signIn2fa(pending, code, trustDevice) {
+    const { user } = await api("/auth/login/2fa", {
+      method: "POST",
+      body: { pending, code, trustDevice },
     });
     await startSignedIn(user);
     return user;
   }
+
+  // Setting two-factor up / turning it off (for the signed-in person).
+  const setup2fa = () => api("/2fa/setup", { method: "POST" });
+  const enable2fa = (code) =>
+    api("/2fa/enable", { method: "POST", body: { code } });
+  const disable2fa = (code) =>
+    api("/2fa/disable", { method: "POST", body: { code } });
 
   function logout() {
     if (auth.userId) {
@@ -1176,6 +1196,10 @@ export default function DataProvider({ children }) {
         me,
         authChecked: auth.checked,
         signIn,
+        signIn2fa,
+        setup2fa,
+        enable2fa,
+        disable2fa,
         logout,
         changePassword,
         acceptInvite,
