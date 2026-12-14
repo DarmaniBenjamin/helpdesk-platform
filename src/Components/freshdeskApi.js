@@ -199,9 +199,18 @@ export async function freshAttachmentUrls(
       byName.set(name, url);
     }
   };
-  // The ticket itself carries the original request's files.
+  // The ticket itself carries the original request's files — with real
+  // links, unlike the ticket list. Return them so the import can add any
+  // that the list never captured, not just refresh ones it already has.
   const ticket = await get(connection, `/tickets/${ticketId}`, { signal });
   add(ticket.attachments);
+  const original = (ticket.attachments ?? [])
+    .filter((a) => a?.attachment_url ?? a?.url)
+    .map((a) => ({
+      name: String(a.name ?? a.file_name ?? "file"),
+      size: Number(a.size) || 0,
+      url: String(a.attachment_url ?? a.url ?? ""),
+    }));
   // Replies and notes carry theirs on the conversations.
   if (withConversations) {
     const convs = await getAll(
@@ -211,7 +220,7 @@ export async function freshAttachmentUrls(
     );
     for (const c of convs) add(c.attachments);
   }
-  return { byKey, byName };
+  return { byKey, byName, original };
 }
 
 // Just the agents, each as { id, name, email } — for filling in names on
