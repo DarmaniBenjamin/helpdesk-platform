@@ -1058,6 +1058,7 @@ export default function DataProvider({ children }) {
     newStatus,
     attachmentIds = [],
     channel = null,
+    bodyHtml = null,
   ) {
     return showTicket(
       await api(`/tickets/${id}/messages`, {
@@ -1065,6 +1066,7 @@ export default function DataProvider({ children }) {
         body: {
           kind,
           body,
+          bodyHtml: bodyHtml || undefined,
           status: newStatus || undefined,
           attachmentIds,
           channel: channel || undefined,
@@ -1079,6 +1081,17 @@ export default function DataProvider({ children }) {
     return showTicket(
       await api(`/tickets/${ticketId}/messages/${messageId}`, {
         method: "DELETE",
+      }),
+    );
+  }
+
+  // Edit a message's text. The server decides who may: agents can edit
+  // their own notes, admins any note and the ticket description.
+  async function editMessage(ticketId, messageId, { body, bodyHtml }) {
+    return showTicket(
+      await api(`/tickets/${ticketId}/messages/${messageId}`, {
+        method: "PATCH",
+        body: { body, bodyHtml: bodyHtml || undefined },
       }),
     );
   }
@@ -1140,6 +1153,7 @@ export default function DataProvider({ children }) {
         restoreTicket,
         addMessage,
         deleteNote,
+        editMessage,
         addCustomer,
         updateCustomer,
         deleteCustomer,

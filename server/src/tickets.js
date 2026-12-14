@@ -31,6 +31,7 @@ import {
 import { requireAuth, requireRole } from "./auth.js";
 import { ADMINS, STAFF } from "./permissions.js";
 import { BadInput, cleanText } from "./validate.js";
+import { sanitizeHtml, htmlToText } from "./richText.js";
 import {
   onTicketCreated,
   onTicketAssigned,
@@ -156,6 +157,8 @@ async function loadTickets(where, viewer, { withMessages = true } = {}) {
       // Who wrote it (staff only), so the page knows who can delete a note
       ...(isStaff(viewer) ? { authorId: m.authorId } : {}),
       body: m.body,
+      // Formatting, when there is any (already cleaned before it was saved)
+      ...(m.bodyHtml ? { bodyHtml: m.bodyHtml } : {}),
       channel: m.channel ?? null,
       at: ms(m.createdAt),
       attachments: files[m.id] ?? [],
@@ -699,7 +702,12 @@ function cleanChannel(kind, value) {
 // Staff can change the status at the same time ("Then set status").
 ticketsRouter.post("/:id/messages", requireAuth, async (req, res) => {
   const ticket = await findTicket(req.params.id, req.user);
-  const body = cleanText(req.body?.body, { label: "Message", max: 20000 });
+  // Its formatting, cleaned. The plain text is kept too (and derived from
+  // the HTML if only HTML came through).
+  const bodyHtml = sanitizeHtml(String(req.body?.bodyHtml ?? "").slice(0, 100000));
+  const body =
+    cleanText(req.body?.body, { label: "Message", max: 20000 }) ||
+    (bodyHtml ? cleanText(htmlToText(bodyHtml), { label: "Message", max: 20000 }) : "");
   // Files sent with it (uploaded first, see attachments.js)
   const fileIds = await checkFiles(req.body?.attachmentIds, req.user);
   // A message needs words, files, or both
@@ -741,6 +749,7 @@ ticketsRouter.post("/:id/messages", requireAuth, async (req, res) => {
       authorId: req.user.id,
       authorName: req.user.name,
       body,
+      ...(bodyHtml ? { bodyHtml } : {}),
       channel,
       createdAt: now,
     },
@@ -820,6 +829,88 @@ ticketsRouter.delete(
         .where(eq(tickets.id, ticket.id));
     });
     removeFiles(fileKeys);
+    res.json(await loadTicket(ticket.id, req.user));
+  },
+);
+
+// Edit the text of a message. Agents can edit internal notes (their own;
+// Admins can edit anyone's). Admins can also edit the ticket's opening
+// message — the description. Replies already seen by the customer, and
+// event lines, can't be edited. Keeps the plain text and the formatting
+// in step, same as when a message is first written.
+ticketsRouter.patch(
+  "/:id/messages/:messageId",
+  requireRole(...STAFF),
+  async (req, res) => {
+    const ticket = await findTicket(req.params.id, req.user);
+    const [msg] = await db
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.id, Number(req.params.messageId) || 0),
+          eq(messages.ticketId, ticket.id),
+        ),
+      );
+    if (!msg) throw new BadInput("That message doesn't exist.", 404);
+
+    const isAdmin = ADMINS.includes(req.user.role);
+    // The opening message (lowest id on the ticket) is the description
+    const [firstMsg] = await db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(eq(messages.ticketId, ticket.id))
+      .orderBy(asc(messages.id))
+      .limit(1);
+    const isDescription = firstMsg && firstMsg.id === msg.id;
+
+    if (msg.kind === "note") {
+      if (msg.authorId !== req.user.id && !isAdmin)
+        throw new BadInput("You can only edit your own notes.", 403);
+    } else if (isDescription) {
+      if (!isAdmin)
+        throw new BadInput(
+          "Only an admin can edit the ticket description.",
+          403,
+        );
+    } else {
+      throw new BadInput("That message can't be edited.", 403);
+    }
+
+    const bodyHtml = sanitizeHtml(
+      String(req.body?.bodyHtml ?? "").slice(0, 100000),
+    );
+    const body =
+      cleanText(req.body?.body, { label: "Message", max: 20000 }) ||
+      (bodyHtml
+        ? cleanText(htmlToText(bodyHtml), { label: "Message", max: 20000 })
+        : "");
+    if (!body) throw new BadInput("A message can't be empty.");
+
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      await tx
+        .update(messages)
+        .set({ body, bodyHtml: bodyHtml || null })
+        .where(eq(messages.id, msg.id));
+      await recordEvent({
+        ticket,
+        actor: req.user,
+        type: "message-edited",
+        body: isDescription
+          ? "edited the ticket description"
+          : msg.authorId === req.user.id
+            ? "edited their internal note"
+            : `edited an internal note by ${msg.authorName}`,
+        alsoTell: [msg.authorId],
+        at: now,
+        tx,
+      });
+      await tx
+        .update(tickets)
+        .set({ updatedAt: now })
+        .where(eq(tickets.id, ticket.id));
+    });
     res.json(await loadTicket(ticket.id, req.user));
   },
 );

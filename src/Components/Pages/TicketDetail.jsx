@@ -14,6 +14,7 @@ import {
   CircleCheck,
   TriangleAlert,
   Trash2,
+  Pencil,
   Hand,
   Tag,
   MonitorSmartphone,
@@ -24,6 +25,8 @@ import {
   PanelRightOpen,
 } from "lucide-react";
 import Avatar from "../Avatar";
+import RichText from "../RichText";
+import RichEditor from "../RichEditor";
 import StatusBadge from "../StatusBadge";
 import PriorityBadge from "../PriorityBadge";
 import DueLabel from "../DueLabel";
@@ -92,13 +95,66 @@ const NOTE_CHANNEL_LABEL = {
   other: "Other",
 };
 
+// Turns a plain-text body into safe HTML to seed the editor with, so a
+// note written before formatting existed can still be edited. Escapes
+// HTML and keeps line breaks.
+function plainToHtml(text) {
+  const escaped = String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return escaped.replace(/\n/g, "<br>");
+}
+
 // One entry in the conversation. `onDelete` is only given for internal
 // notes this person may delete (their own, or any if they're an Admin).
-function Message({ message, onDelete, onSaveFix }) {
+// `onEdit` is given for messages this person may edit (their own notes,
+// any note if Admin, and the ticket description if Admin).
+function Message({ message, onDelete, onEdit, onSaveFix }) {
   // Deleting asks "are you sure?" right on the note first
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
+
+  // Editing shows the formatting box in place of the text
+  const [editing, setEditing] = useState(false);
+  const [editHtml, setEditHtml] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  function startEdit() {
+    const seed = message.bodyHtml || plainToHtml(message.body);
+    setEditHtml(seed);
+    setEditBody(message.body ?? "");
+    setEditError("");
+    setEditing(true);
+  }
+
+  async function saveEdit() {
+    if (!editBody.trim()) {
+      setEditError("A message can't be empty.");
+      return;
+    }
+    setSavingEdit(true);
+    setEditError("");
+    // Only send formatting when there is some, so a plain edit stays plain
+    const hasFormatting =
+      /<(b|strong|i|em|u|s|strike|ul|ol|li|a|blockquote|h[1-4]|code|pre)\b/i.test(
+        editHtml,
+      );
+    try {
+      await onEdit(message, {
+        body: editBody,
+        bodyHtml: hasFormatting ? editHtml : null,
+      });
+      setEditing(false);
+    } catch (err) {
+      setEditError(err.message);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   async function confirmDelete() {
     setDeleting(true);
@@ -151,7 +207,18 @@ function Message({ message, onDelete, onSaveFix }) {
             <BookOpen className="h-4 w-4" />
           </button>
         )}
-        {onDelete && !confirming && (
+        {onEdit && !editing && !confirming && (
+          <button
+            type="button"
+            aria-label="Edit this message"
+            title={message.kind === "note" ? "Edit this note" : "Edit the description"}
+            onClick={startEdit}
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-muted transition hover:bg-brand/10 hover:text-brand active:scale-[0.92]"
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        )}
+        {onDelete && !confirming && !editing && (
           <button
             type="button"
             aria-label="Delete this note"
@@ -194,10 +261,53 @@ function Message({ message, onDelete, onSaveFix }) {
           {error && <p className="w-full text-xs">{error}</p>}
         </div>
       )}
-      {message.body && (
-        <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">
-          {message.body}
-        </p>
+      {editing ? (
+        <div className="mt-3">
+          <div className="overflow-hidden rounded-xl border border-line">
+            <RichEditor
+              value={editHtml}
+              onChange={({ html, text }) => {
+                setEditHtml(html);
+                setEditBody(text);
+              }}
+              onCtrlEnter={saveEdit}
+              isNote={message.kind === "note"}
+              placeholder="Edit this message…"
+            />
+          </div>
+          {editError && (
+            <p className="mt-2 text-xs text-red-500">{editError}</p>
+          )}
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              disabled={savingEdit}
+              className="h-9 cursor-pointer rounded-lg border border-line bg-white px-3 text-sm transition hover:bg-line/40"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={saveEdit}
+              disabled={savingEdit}
+              className="btn-glass btn-glass-brand h-9 cursor-pointer rounded-lg px-3 text-sm font-medium transition active:scale-[0.97] disabled:cursor-wait disabled:opacity-70"
+            >
+              {savingEdit ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </div>
+      ) : message.bodyHtml ? (
+        <RichText
+          html={message.bodyHtml}
+          className="mt-3 text-sm leading-relaxed"
+        />
+      ) : (
+        message.body && (
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">
+            {message.body}
+          </p>
+        )
       )}
       <AttachmentList files={message.attachments} />
     </li>
@@ -302,19 +412,11 @@ function Composer({ ticket, onSend }) {
   const [chosen, setChosen] = useState(null);
   const way = chosen && ways[chosen] ? chosen : start;
   const [noteChannel, setNoteChannel] = useState("");
+  // The box keeps both: `html` (with formatting) and `body` (plain text,
+  // for the send check and WhatsApp).
+  const [html, setHtml] = useState("");
   const [body, setBody] = useState("");
   const [thenStatus, setThenStatus] = useState(""); // "" = keep the current status
-
-  // Grow the box to fit what's written, so it doesn't stay small with the
-  // text scrolling inside it. Tall notes are easy to read; past a point it
-  // stops growing and scrolls, so it can't take over the screen.
-  const bodyRef = useRef(null);
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 420)}px`;
-  }, [body]);
 
   // Also save the note to the Knowledge Base? Ticked: the save box opens
   // with the note in it, once it's added. (Resolving or closing the
@@ -346,6 +448,12 @@ function Composer({ ticket, onSend }) {
         "_blank",
         "noopener",
       );
+    // Only send formatting when the box actually has some, so plain
+    // messages stay plain.
+    const hasFormatting =
+      /<(b|strong|i|em|u|s|strike|ul|ol|li|a|blockquote|h[1-4]|code|pre)\b/i.test(
+        html,
+      );
     try {
       await onSend(
         isNote ? "note" : "agent",
@@ -354,8 +462,10 @@ function Composer({ ticket, onSend }) {
         isNote && saveToAnswers && Boolean(body.trim()),
         attach.ids,
         isNote ? noteChannel || null : way === "portal" ? null : way,
+        hasFormatting ? html : null,
       );
       setBody("");
+      setHtml("");
       setThenStatus("");
       setSaveChoice(false);
       setNoteChannel("");
@@ -429,33 +539,15 @@ function Composer({ ticket, onSend }) {
         </div>
       )}
 
-      <textarea
-        ref={bodyRef}
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        onKeyDown={(e) => {
-          // Ctrl+Enter (or Cmd+Enter on Mac) sends, without adding a new line
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            send();
-          }
+      <RichEditor
+        value={html}
+        onChange={({ html: h, text }) => {
+          setHtml(h);
+          setBody(text);
         }}
-        // Pasting a screenshot attaches it
-        onPaste={(e) => {
-          if (e.clipboardData.files.length) {
-            e.preventDefault();
-            attach.add(e.clipboardData.files);
-          }
-        }}
-        // Dropping files on the box attaches them
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          if (e.dataTransfer.files.length) {
-            e.preventDefault();
-            attach.add(e.dataTransfer.files);
-          }
-        }}
-        rows={3}
+        onCtrlEnter={send}
+        onFiles={(files) => attach.add(files)}
+        isNote={isNote}
         placeholder={
           isNote
             ? noteChannel === "call"
@@ -465,9 +557,6 @@ function Composer({ ticket, onSend }) {
                 : "Write a note for your team. The customer won't see it."
             : `Write your reply to ${ticket.requester.name.split(" ")[0]}...`
         }
-        className={`block max-h-[420px] w-full resize-none overflow-y-auto border-0 px-4 py-3 text-base placeholder:text-muted focus:outline-none sm:text-sm ${
-          isNote ? "bg-amber-50/50" : "bg-white"
-        }`}
       />
 
       {(attach.files.length > 0 || attach.uploading > 0 || attach.error) && (
@@ -841,6 +930,7 @@ export default function TicketDetail() {
     deleteTicket,
     addMessage,
     deleteNote,
+    editMessage,
     answers,
     addAnswer,
     loadConversation,
@@ -962,9 +1052,10 @@ export default function TicketDetail() {
     saveToAnswers,
     attachmentIds,
     channel,
+    bodyHtml,
   ) {
     const before = ticket.status;
-    await addMessage(ticket.id, kind, body, status, attachmentIds, channel);
+    await addMessage(ticket.id, kind, body, status, attachmentIds, channel, bodyHtml);
     setSavedAnswer(null);
     if (status) afterStatus(status, before, body);
     // Ticked "Also save to Knowledge Base" (and not asked already above)
@@ -984,6 +1075,12 @@ export default function TicketDetail() {
 
   const closedNow = justClosed === ticket.id && ticket.status === "closed";
   const closedText = `Hi ${customer.name.split(" ")[0]}, your request #${ticket.id} (${ticket.subject}) is now closed. If you need anything else, just let us know.`;
+  // The opening message (lowest id) is the ticket description — matches
+  // how the server decides what an Admin may edit.
+  const descId = (ticket.messages ?? []).reduce(
+    (lo, m) => (lo == null || m.id < lo ? m.id : lo),
+    null,
+  );
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -1189,6 +1286,17 @@ export default function TicketDetail() {
                     m.kind === "note" &&
                     (m.authorId === me.id || can(me.role, "deleteTickets"))
                       ? (note) => deleteNote(ticket.id, note.id)
+                      : undefined
+                  }
+                  // Agents edit their own notes; Admins edit any note and
+                  // the ticket description (the opening message).
+                  onEdit={
+                    (m.kind === "note" &&
+                      (m.authorId === me.id ||
+                        can(me.role, "deleteTickets"))) ||
+                    (m.id === descId && can(me.role, "deleteTickets"))
+                      ? (msg, fields) =>
+                          editMessage(ticket.id, msg.id, fields)
                       : undefined
                   }
                 />

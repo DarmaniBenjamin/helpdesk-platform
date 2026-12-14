@@ -574,6 +574,23 @@ export function normalizeAttachments(list) {
     }));
 }
 
+// A rough plain-text version of some HTML, for when Freshdesk only sent
+// the HTML (no body_text). The server does the real cleaning; this is just
+// so `body` (used for search and matching) isn't full of tags.
+function plainText(html) {
+  if (html == null) return null;
+  return String(html)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 // Freshdesk conversations -> this app's messages.
 // `teamName` is the ticket's Freshdesk group (e.g. "Network Administration +
 // IT Support Team"), used to name an agent note when the individual agent
@@ -598,7 +615,10 @@ function convertMessages(list, customerName, teamName = "") {
             (teamName || null) ??
             realEmail ??
             "Agent"),
-      body: String(c.body_text ?? c.body ?? c.text ?? "").trim(),
+      // Plain text for storing/matching; the HTML (c.body) is kept too so
+      // the formatting survives — the server cleans it before saving.
+      body: String(c.body_text ?? plainText(c.body) ?? c.text ?? "").trim(),
+      html: c.body ?? null,
       at: toTime(c.created_at ?? c.at, Date.now()),
       attachments: normalizeAttachments(c.attachments),
     };
@@ -736,6 +756,8 @@ export function convertTickets(
         kind: "customer",
         author: customer.name,
         body: description || subject,
+        // Freshdesk's formatted original request (cleaned on the server)
+        html: r.description ?? null,
         at: createdAt,
         // The original request's attachments live on the ticket itself
         attachments: normalizeAttachments(r.attachments),
