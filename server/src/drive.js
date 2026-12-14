@@ -118,9 +118,14 @@ export async function driveEnabled() {
 
 // ---------- Talking to Google ----------
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 // A short-lived access token, swapped from the refresh token and reused
 // until it's about to expire.
 let cached = { token: null, expiresAt: 0, forRefresh: null };
+function invalidateToken() {
+  cached = { token: null, expiresAt: 0, forRefresh: null };
+}
 
 async function accessToken(cfg) {
   const now = Date.now();
@@ -155,11 +160,12 @@ async function accessToken(cfg) {
   return cached.token;
 }
 
-// Uploads bytes to the Drive folder and returns the new file's ID.
+// Uploads bytes to the Drive folder and returns the new file's ID. Rides
+// through an expired token (refresh once) and Google's rate limits (wait
+// and retry), so a big migration or import doesn't stall.
 export async function uploadBuffer(buffer, name, mimeType, cfg) {
   cfg ??= await getDriveConfig();
   if (!cfg) throw new Error("Google Drive isn't set up.");
-  const token = await accessToken(cfg);
   const boundary = `uplink${crypto.randomUUID()}`;
   const meta = JSON.stringify({ name, parents: [cfg.folderId] });
   const head =
@@ -172,21 +178,44 @@ export async function uploadBuffer(buffer, name, mimeType, cfg) {
     buffer,
     Buffer.from(`\r\n--${boundary}--`, "utf8"),
   ]);
-  const res = await fetch(
-    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": `multipart/related; boundary=${boundary}`,
+
+  for (let attempt = 0; ; attempt++) {
+    const token = await accessToken(cfg);
+    const res = await fetch(
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": `multipart/related; boundary=${boundary}`,
+        },
+        body,
       },
-      body,
-    },
-  );
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.id)
+    );
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data.id) return data.id;
+      throw new Error("Drive upload returned no file ID.");
+    }
+    const data = await res.json().catch(() => ({}));
+    const reason =
+      (data.error?.errors?.[0]?.reason || "") + " " + (data.error?.message || "");
+    // Token expired: refresh once and retry.
+    if (res.status === 401 && attempt < 2) {
+      invalidateToken();
+      continue;
+    }
+    // Rate limited: wait (honoring Retry-After) and retry, backing off.
+    const rateLimited =
+      res.status === 429 ||
+      (res.status === 403 && /rate|quota|userRateLimit/i.test(reason));
+    if (rateLimited && attempt < 7) {
+      const retryAfter = Number(res.headers.get("retry-after"));
+      await sleep(retryAfter ? retryAfter * 1000 : Math.min(2 ** attempt * 1000, 32000));
+      continue;
+    }
     throw new Error(data.error?.message || `Drive upload failed (${res.status})`);
-  return data.id;
+  }
 }
 
 // Streams a Drive file straight to the response (res already has its
