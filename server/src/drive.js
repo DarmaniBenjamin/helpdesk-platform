@@ -239,6 +239,19 @@ export async function streamToResponse(fileId, res, cfg) {
   });
 }
 
+// Downloads a Drive file into memory (for sending as an email attachment).
+export async function downloadBuffer(fileId, cfg) {
+  cfg ??= await getDriveConfig();
+  if (!cfg) throw new Error("Google Drive isn't set up.");
+  const token = await accessToken(cfg);
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!res.ok) throw new Error(`Drive download failed (${res.status})`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
 // Removes a Drive file. Best effort — a file already gone is fine.
 export async function deleteFromDrive(fileId, cfg) {
   cfg ??= await getDriveConfig();

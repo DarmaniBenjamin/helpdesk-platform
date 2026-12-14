@@ -93,7 +93,15 @@ import { requireRole } from "./auth.js";
 import { STAFF } from "./permissions.js";
 import { BadInput } from "./validate.js";
 import { seal, unseal, LockedSecret } from "./secrets.js";
-import { UPLOAD_DIR, MAX_FILE_SIZE } from "./attachments.js";
+import { UPLOAD_DIR, MAX_FILE_SIZE, mimeOf } from "./attachments.js";
+import {
+  driveEnabled,
+  uploadBuffer,
+  downloadBuffer,
+  driveKey,
+  isDriveKey,
+  driveIdOf,
+} from "./drive.js";
 import { getSla } from "./sla.js";
 import { recordEvent } from "./activity.js";
 import { afterTicketEvent } from "./automation.js";
@@ -738,8 +746,14 @@ async function saveFile({ fileName, content, ticketId, messageId }) {
   const name = cleanFileName(fileName);
   const ending = endingOf(name);
   if (!KEPT_FILES.has(ending) || content.length > MAX_FILE_SIZE) return false;
-  const storageKey = `${crypto.randomUUID()}.${ending}`;
-  await fs.promises.writeFile(path.join(UPLOAD_DIR, storageKey), content);
+  // On Drive if it's on, otherwise a file in the uploads folder.
+  let storageKey;
+  if (await driveEnabled()) {
+    storageKey = driveKey(await uploadBuffer(content, name, mimeOf(name)));
+  } else {
+    storageKey = `${crypto.randomUUID()}.${ending}`;
+    await fs.promises.writeFile(path.join(UPLOAD_DIR, storageKey), content);
+  }
   await db.insert(attachments).values({
     ticketId,
     messageId,
@@ -751,16 +765,20 @@ async function saveFile({ fileName, content, ticketId, messageId }) {
   return true;
 }
 
-// The files on a reply, ready to go with the email
+// The files on a reply, ready to go with the email. A file on Drive is
+// fetched into memory; a file on disk goes by its path.
 async function filesToSend(messageId) {
   const rows = await db
     .select()
     .from(attachments)
     .where(eq(attachments.messageId, messageId));
-  return rows.map((a) => ({
-    filename: a.fileName,
-    path: path.join(UPLOAD_DIR, a.storageKey),
-  }));
+  return Promise.all(
+    rows.map(async (a) =>
+      isDriveKey(a.storageKey)
+        ? { filename: a.fileName, content: await downloadBuffer(driveIdOf(a.storageKey)) }
+        : { filename: a.fileName, path: path.join(UPLOAD_DIR, a.storageKey) },
+    ),
+  );
 }
 
 // Saves an email's attachments onto a message. Returns the names of any
