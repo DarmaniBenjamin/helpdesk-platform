@@ -117,13 +117,25 @@ test("skips a type Uplink doesn't accept", async () => {
   assert.equal(attRows.length, 0);
 });
 
-test("counts files it can't place on a message", async () => {
-  reset();
+test("a file that matches no message falls back to the ticket's first message", async () => {
+  reset(); // ticket #10 has one saved message, id 501
   const tickets = [
     { id: 10, messages: [{ at: 9999, body: "no match", attachments: [{ name: "a.pdf", url: "u://a" }, { name: "b.pdf", url: "u://b" }] }] },
   ];
   const res = await importAttachments(tickets, async () => Buffer.from("x"), {});
-  assert.equal(res.noMatch, 2);
+  assert.equal(res.added, 2); // attached to the ticket, not dropped
+  assert.equal(res.noMatch, 0);
+  assert.ok(attRows.every((a) => a.messageId === 501));
+});
+
+test("only noMatch when the ticket has no saved messages at all", async () => {
+  reset();
+  msgRows.length = 0; // ticket exists but has no messages
+  const tickets = [
+    { id: 10, messages: [{ at: 1000, body: "x", attachments: [{ name: "a.pdf", url: "u://a" }] }] },
+  ];
+  const res = await importAttachments(tickets, async () => Buffer.from("x"), {});
+  assert.equal(res.noMatch, 1);
   assert.equal(res.added, 0);
 });
 

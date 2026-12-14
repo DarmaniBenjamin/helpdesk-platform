@@ -74,17 +74,37 @@ export async function importAttachments(
       })
       .from(messages)
       .where(eq(messages.ticketId, t.id));
+    // Three ways to find the message a file belongs to, best first:
+    // 1) exact — same time and same text; 2) same time only (one message at
+    // that moment); 3) as a last resort, the ticket's first message (the
+    // original request). The point is the file lands on the ticket, even for
+    // older tickets whose saved text has drifted since they were imported —
+    // better there than silently dropped.
     const byKey = new Map(
       rows.map((r) => [storedKey(r.createdAt.getTime(), r.body), r.id]),
     );
+    const byTime = new Map();
+    for (const r of rows) {
+      const k = r.createdAt.getTime();
+      (byTime.get(k) ?? byTime.set(k, []).get(k)).push(r.id);
+    }
+    const firstId = rows.length
+      ? rows.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b)).id
+      : null;
 
     for (const m of withFiles) {
-      const messageId = byKey.get(storedKey(new Date(Number(m.at)).getTime(), m.body));
+      const when = new Date(Number(m.at)).getTime();
+      let messageId = byKey.get(storedKey(when, m.body));
       if (!messageId) {
-        // couldn't line the message up with a saved one
+        const sameTime = byTime.get(when);
+        if (sameTime && sameTime.length === 1) messageId = sameTime[0];
+      }
+      if (!messageId) messageId = firstId; // last resort: the original request
+      if (!messageId) {
+        // the ticket has no saved messages at all (shouldn't happen)
         noMatch += m.attachments.length;
         if (problems.length < 10)
-          problems.push(`#${t.id}: no matching message for a file`);
+          problems.push(`#${t.id}: ticket has no message to attach to`);
         continue;
       }
       // What's already on this message, so a re-import doesn't duplicate
