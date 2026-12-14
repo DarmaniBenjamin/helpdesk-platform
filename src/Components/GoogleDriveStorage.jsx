@@ -25,8 +25,7 @@ export default function GoogleDriveStorage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [tested, setTested] = useState(null); // { folderName } or { error }
-  const [moving, setMoving] = useState(null); // progress text while moving
-  const [moved, setMoved] = useState(null); // final result of a move
+  const [job, setJob] = useState(null); // background move: status from the server
 
   const applyStatus = useCallback((s) => {
     setStatus(s);
@@ -93,36 +92,52 @@ export default function GoogleDriveStorage() {
     }
   }
 
-  // Move every on-disk file to Drive, a batch at a time, until none are
-  // left (or only failures remain).
-  async function move() {
-    setMoved(null);
+  // The move runs on the server. Start it, then poll its status — so
+  // closing or refreshing this page doesn't stop it.
+  async function startMove() {
     setError("");
-    let total = { moved: 0, failed: 0, missing: 0 };
-    const problems = [];
     try {
-      for (;;) {
-        const r = await api("/drive/migrate", { method: "POST" });
-        total = {
-          moved: total.moved + r.moved,
-          failed: total.failed + r.failed,
-          missing: total.missing + r.missing,
-        };
-        for (const p of r.problems) if (problems.length < 10) problems.push(p);
-        setMoving(
-          `Moving files to Drive… ${total.moved} moved` +
-            (r.remaining ? `, ${r.remaining} to go` : ""),
-        );
-        if (r.remaining === 0 || r.progress === 0) break;
-      }
-      setMoved({ ...total, problems });
-      await load();
+      const s = await api("/drive/migrate/start", { method: "POST" });
+      setJob(s);
     } catch (e) {
       setError(e.message);
-    } finally {
-      setMoving(null);
     }
   }
+
+  async function stopMove() {
+    try {
+      const s = await api("/drive/migrate/stop", { method: "POST" });
+      setJob(s);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // Pick up an already-running job when the page opens, and poll while one
+  // is running (updating the on-server count as it drops).
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const s = await api("/drive/migrate/status");
+        if (!alive) return;
+        setJob(s);
+        setStatus((prev) =>
+          prev ? { ...prev, onServer: s.remaining ?? prev.onServer } : prev,
+        );
+      } catch {
+        /* ignore a dropped poll */
+      }
+    };
+    tick();
+    const timer = setInterval(() => {
+      if (job?.running) tick();
+    }, 2500);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [job?.running]);
 
   if (!status)
     return <p className="text-sm text-muted">Loading…</p>;
@@ -274,36 +289,68 @@ export default function GoogleDriveStorage() {
           </p>
         )}
 
-        {status.onServer > 0 && (
-          <button
-            type="button"
-            className={primaryButton}
-            disabled={!status.enabled || Boolean(moving)}
-            onClick={move}
-          >
-            <Upload className="h-4 w-4" />
-            {moving ? "Moving…" : `Move ${status.onServer.toLocaleString()} files to Drive`}
-          </button>
-        )}
-        {!status.enabled && status.onServer > 0 && (
-          <p className="mt-2 text-xs text-muted">
-            Turn on Drive storage above first.
-          </p>
+        {/* While the server job runs, show live progress and a Stop button */}
+        {job?.running ? (
+          <div className="flex flex-col gap-2">
+            <p className="flex items-center gap-2 text-sm text-ink">
+              <Upload className="h-4 w-4 shrink-0 animate-pulse" />
+              Moving files to Drive… {job.moved.toLocaleString()} moved
+              {typeof job.remaining === "number"
+                ? `, ${job.remaining.toLocaleString()} to go`
+                : ""}
+              .
+            </p>
+            <p className="text-xs text-muted">
+              This runs on the server — you can close this page and it keeps
+              going. Come back any time to check.
+            </p>
+            <button
+              type="button"
+              className={`${secondaryButton} self-start`}
+              onClick={stopMove}
+            >
+              Stop
+            </button>
+          </div>
+        ) : (
+          status.onServer > 0 && (
+            <>
+              <button
+                type="button"
+                className={primaryButton}
+                disabled={!status.enabled}
+                onClick={startMove}
+              >
+                <Upload className="h-4 w-4" />
+                Move {status.onServer.toLocaleString()} files to Drive
+              </button>
+              {!status.enabled && (
+                <p className="mt-2 text-xs text-muted">
+                  Turn on Drive storage above first.
+                </p>
+              )}
+            </>
+          )
         )}
 
-        {moving && <p className="mt-3 text-sm text-muted">{moving}</p>}
-
-        {moved && (
+        {/* Result of the last run (when it has stopped) */}
+        {job && !job.running && job.started && (
           <div className="mt-3 text-sm">
             <p className="flex items-center gap-2 text-brand">
               <CircleCheck className="h-4 w-4 shrink-0" />
-              {moved.moved.toLocaleString()} moved to Drive
-              {moved.missing ? `, ${moved.missing} empty records cleared` : ""}
-              {moved.failed ? `, ${moved.failed} couldn't be moved` : ""}.
+              {job.moved.toLocaleString()} moved to Drive
+              {job.missing ? `, ${job.missing} empty records cleared` : ""}
+              {job.failed ? `, ${job.failed} couldn't be moved` : ""}.
             </p>
-            {moved.problems.length > 0 && (
+            {job.error && (
+              <p className="mt-1 flex items-start gap-2 text-amber-700">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                {job.error}
+              </p>
+            )}
+            {job.problems?.length > 0 && (
               <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-xs text-muted">
-                {moved.problems.map((p) => (
+                {job.problems.map((p) => (
                   <li key={p}>{p}</li>
                 ))}
               </ul>

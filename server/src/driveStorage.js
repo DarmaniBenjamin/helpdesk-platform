@@ -71,67 +71,125 @@ driveRouter.post("/test", async (req, res) => {
   res.json({ ok: true, folderName: result.folderName });
 });
 
-// Move a batch of on-disk files to Drive. Called over and over by the
-// page until none are left. Idempotent and safe to stop/restart.
-driveRouter.post("/migrate", async (req, res) => {
+// ---------- Moving files to Drive (a background job on the server) ----------
+//
+// The job runs here on the server, not in the browser, so it keeps going
+// if the page is closed or refreshed. The page starts it, then polls its
+// status. It's idempotent: already-moved files are skipped, so it's safe
+// to start again after a server restart.
+let job = null; // { running, moved, failed, missing, problems, error, startedAt }
+
+async function drainToDrive() {
+  const cfg = await getDriveConfig();
+  if (!cfg) throw new Error("Google Drive isn't set up.");
+  for (;;) {
+    if (!job?.running) return;
+    const rows = await db
+      .select({
+        id: attachments.id,
+        fileName: attachments.fileName,
+        storageKey: attachments.storageKey,
+      })
+      .from(attachments)
+      .where(notLike(attachments.storageKey, "drive:%"))
+      .limit(20);
+    if (rows.length === 0) return; // done
+
+    let progressed = false;
+    for (const a of rows) {
+      if (!job.running) return;
+      const where = path.join(UPLOAD_DIR, a.storageKey);
+      let buf;
+      try {
+        buf = await fs.promises.readFile(where);
+      } catch (err) {
+        if (err.code === "ENOENT") {
+          // No file behind this record — drop the dead record so the job
+          // can finish instead of retrying it forever.
+          await db.delete(attachments).where(eq(attachments.id, a.id));
+          job.missing += 1;
+          progressed = true;
+          continue;
+        }
+        job.failed += 1;
+        if (job.problems.length < 10)
+          job.problems.push(`${a.fileName}: ${err.message}`);
+        continue;
+      }
+      try {
+        const id = await uploadBuffer(buf, a.fileName, mimeOf(a.fileName), cfg);
+        await db
+          .update(attachments)
+          .set({ storageKey: driveKey(id) })
+          .where(eq(attachments.id, a.id));
+        await fs.promises.unlink(where).catch(() => {});
+        job.moved += 1;
+        progressed = true;
+      } catch (err) {
+        job.failed += 1;
+        if (job.problems.length < 10)
+          job.problems.push(`${a.fileName}: ${err.message}`);
+      }
+    }
+    // A whole batch moved nothing (and none were missing) — something's
+    // wrong (e.g. Drive is rejecting everything). Stop rather than spin.
+    if (!progressed) {
+      job.error = "Stopped — files aren't moving. See the reasons below.";
+      return;
+    }
+  }
+}
+
+function startMigration() {
+  if (job?.running) return;
+  job = {
+    running: true,
+    moved: 0,
+    failed: 0,
+    missing: 0,
+    problems: [],
+    error: null,
+    startedAt: Date.now(),
+  };
+  drainToDrive()
+    .catch((err) => {
+      job.error = err.message;
+    })
+    .finally(() => {
+      job.running = false;
+      job.finishedAt = Date.now();
+    });
+}
+
+// Start the background move (if not already running)
+driveRouter.post("/migrate/start", async (req, res) => {
   const cfg = await getDriveConfig();
   if (!cfg)
     throw new BadInput("Set up and save Google Drive first, then test it.");
-
-  const rows = await db
-    .select({
-      id: attachments.id,
-      fileName: attachments.fileName,
-      storageKey: attachments.storageKey,
-    })
-    .from(attachments)
-    .where(notLike(attachments.storageKey, "drive:%"))
-    .limit(20);
-
-  let moved = 0;
-  let missing = 0; // the file was already gone from disk; nothing to move
-  let failed = 0;
-  const problems = [];
-
-  for (const a of rows) {
-    const where = path.join(UPLOAD_DIR, a.storageKey);
-    let buf;
-    try {
-      buf = await fs.promises.readFile(where);
-    } catch (err) {
-      if (err.code === "ENOENT") {
-        // No file behind this record — it can never move. Drop the dead
-        // record so the migration can finish instead of retrying forever.
-        await db.delete(attachments).where(eq(attachments.id, a.id));
-        missing += 1;
-        continue;
-      }
-      failed += 1;
-      if (problems.length < 10) problems.push(`${a.fileName}: ${err.message}`);
-      continue;
-    }
-    try {
-      const id = await uploadBuffer(buf, a.fileName, mimeOf(a.fileName), cfg);
-      await db
-        .update(attachments)
-        .set({ storageKey: driveKey(id) })
-        .where(eq(attachments.id, a.id));
-      await fs.promises.unlink(where).catch(() => {});
-      moved += 1;
-    } catch (err) {
-      failed += 1;
-      if (problems.length < 10) problems.push(`${a.fileName}: ${err.message}`);
-    }
-  }
-
-  res.json({
-    moved,
-    missing,
-    failed,
-    // progress = something changed this round; the page keeps going while
-    // there's progress and stops if only failures are left.
-    progress: moved + missing,
-    remaining: await localCount(),
-    problems,
-  });
+  startMigration();
+  res.json({ ...jobStatus(), remaining: await localCount() });
 });
+
+// How the move is going — the page polls this
+driveRouter.get("/migrate/status", async (req, res) => {
+  res.json({ ...jobStatus(), remaining: await localCount() });
+});
+
+// Stop the move (it can be started again later; nothing is lost)
+driveRouter.post("/migrate/stop", async (req, res) => {
+  if (job) job.running = false;
+  res.json({ ...jobStatus(), remaining: await localCount() });
+});
+
+function jobStatus() {
+  if (!job) return { running: false, started: false };
+  return {
+    started: true,
+    running: job.running,
+    moved: job.moved,
+    failed: job.failed,
+    missing: job.missing,
+    problems: job.problems,
+    error: job.error,
+  };
+}
