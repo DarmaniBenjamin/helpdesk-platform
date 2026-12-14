@@ -1,0 +1,234 @@
+// Google Drive storage for attachments.
+//
+// When it's set up (Settings -> Google Drive), a file goes to a Drive
+// folder instead of this server's disk, so the disk stays small even with
+// thousands of photos and videos. It uses an OAuth refresh token (not a
+// service-account key, which some Google organizations block), so the
+// whole thing is set up from the Settings screen with four values:
+//   Client ID, Client secret, Refresh token, Folder ID.
+// The client secret and refresh token are sealed (secrets.js) before they
+// go in the settings table, so a copy of the database doesn't leak them.
+//
+// An attachment on Drive is marked by its storageKey: "drive:<fileId>".
+// A plain storageKey (no prefix) is still a file in the uploads folder,
+// so old files keep working until they're moved over (migrateToDrive).
+import crypto from "node:crypto";
+import { Readable } from "node:stream";
+import { eq } from "drizzle-orm";
+import { db } from "./db/index.js";
+import { settings } from "./db/schema.js";
+import { seal, unseal } from "./secrets.js";
+
+const SETTINGS_KEY = "drive";
+const PREFIX = "drive:";
+
+export const isDriveKey = (key) => String(key ?? "").startsWith(PREFIX);
+export const driveIdOf = (key) => String(key).slice(PREFIX.length);
+export const driveKey = (fileId) => `${PREFIX}${fileId}`;
+
+// ---------- Settings in the database ----------
+
+async function readRow() {
+  const [row] = await db
+    .select()
+    .from(settings)
+    .where(eq(settings.key, SETTINGS_KEY));
+  return row?.value ?? {};
+}
+
+// The full config with secrets unlocked, or null if it isn't fully set up
+export async function getDriveConfig() {
+  const v = await readRow();
+  if (
+    !v.clientId ||
+    !v.clientSecretSealed ||
+    !v.refreshTokenSealed ||
+    !v.folderId
+  )
+    return null;
+  return {
+    clientId: v.clientId,
+    clientSecret: unseal(v.clientSecretSealed),
+    refreshToken: unseal(v.refreshTokenSealed),
+    folderId: v.folderId,
+    enabled: v.enabled !== false,
+  };
+}
+
+// What the Settings screen shows: never any secret, just whether each is
+// set and the non-secret values (client ID, folder ID, on/off).
+export async function getDriveStatus() {
+  const v = await readRow();
+  const configured = Boolean(
+    v.clientId && v.clientSecretSealed && v.refreshTokenSealed && v.folderId,
+  );
+  return {
+    configured,
+    enabled: configured && v.enabled !== false,
+    clientId: v.clientId ?? "",
+    folderId: v.folderId ?? "",
+    hasSecret: Boolean(v.clientSecretSealed),
+    hasRefreshToken: Boolean(v.refreshTokenSealed),
+  };
+}
+
+// Saves the config. A blank secret/token keeps the one already saved, so
+// the screen doesn't have to show (or re-ask for) the secrets every time.
+export async function saveDriveConfig({
+  clientId,
+  clientSecret,
+  refreshToken,
+  folderId,
+  enabled,
+}) {
+  const prev = await readRow();
+  const value = {
+    clientId: (clientId ?? prev.clientId ?? "").trim(),
+    folderId: (folderId ?? prev.folderId ?? "").trim(),
+    clientSecretSealed: clientSecret?.trim()
+      ? seal(clientSecret.trim())
+      : (prev.clientSecretSealed ?? null),
+    refreshTokenSealed: refreshToken?.trim()
+      ? seal(refreshToken.trim())
+      : (prev.refreshTokenSealed ?? null),
+    enabled: enabled ?? prev.enabled ?? true,
+  };
+  await db
+    .insert(settings)
+    .values({ key: SETTINGS_KEY, value })
+    .onConflictDoUpdate({ target: settings.key, set: { value } });
+}
+
+// Is Drive storage switched on and fully set up?
+export async function driveEnabled() {
+  const cfg = await getDriveConfig();
+  return Boolean(cfg && cfg.enabled);
+}
+
+// ---------- Talking to Google ----------
+
+// A short-lived access token, swapped from the refresh token and reused
+// until it's about to expire.
+let cached = { token: null, expiresAt: 0, forRefresh: null };
+
+async function accessToken(cfg) {
+  const now = Date.now();
+  if (
+    cached.token &&
+    cached.expiresAt > now + 60_000 &&
+    cached.forRefresh === cfg.refreshToken
+  )
+    return cached.token;
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      refresh_token: cfg.refreshToken,
+      grant_type: "refresh_token",
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token)
+    throw new Error(
+      data.error_description ||
+        data.error ||
+        `Google wouldn't give a token (${res.status}). The refresh token may be wrong or revoked.`,
+    );
+  cached = {
+    token: data.access_token,
+    expiresAt: now + (Number(data.expires_in) || 3600) * 1000,
+    forRefresh: cfg.refreshToken,
+  };
+  return cached.token;
+}
+
+// Uploads bytes to the Drive folder and returns the new file's ID.
+export async function uploadBuffer(buffer, name, mimeType, cfg) {
+  cfg ??= await getDriveConfig();
+  if (!cfg) throw new Error("Google Drive isn't set up.");
+  const token = await accessToken(cfg);
+  const boundary = `uplink${crypto.randomUUID()}`;
+  const meta = JSON.stringify({ name, parents: [cfg.folderId] });
+  const head =
+    `--${boundary}\r\n` +
+    `Content-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Type: ${mimeType || "application/octet-stream"}\r\n\r\n`;
+  const body = Buffer.concat([
+    Buffer.from(head, "utf8"),
+    buffer,
+    Buffer.from(`\r\n--${boundary}--`, "utf8"),
+  ]);
+  const res = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": `multipart/related; boundary=${boundary}`,
+      },
+      body,
+    },
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.id)
+    throw new Error(data.error?.message || `Drive upload failed (${res.status})`);
+  return data.id;
+}
+
+// Streams a Drive file straight to the response (res already has its
+// headers set). The bytes never touch this server's disk.
+export async function streamToResponse(fileId, res, cfg) {
+  cfg ??= await getDriveConfig();
+  if (!cfg) throw new Error("Google Drive isn't set up.");
+  const token = await accessToken(cfg);
+  const upstream = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (!upstream.ok || !upstream.body)
+    throw new Error(`Drive download failed (${upstream.status})`);
+  await new Promise((resolve, reject) => {
+    const stream = Readable.fromWeb(upstream.body);
+    stream.on("error", reject);
+    res.on("finish", resolve);
+    res.on("error", reject);
+    stream.pipe(res);
+  });
+}
+
+// Removes a Drive file. Best effort — a file already gone is fine.
+export async function deleteFromDrive(fileId, cfg) {
+  cfg ??= await getDriveConfig();
+  if (!cfg) return;
+  try {
+    const token = await accessToken(cfg);
+    await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`,
+      { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
+    );
+  } catch (err) {
+    console.error("Drive delete:", err.message);
+  }
+}
+
+// Checks the four values work: swaps a token, then opens the folder.
+export async function testDrive(cfg) {
+  cfg ??= await getDriveConfig();
+  if (!cfg)
+    throw new Error("Fill in the Client ID, secret, refresh token and folder ID first.");
+  const token = await accessToken(cfg);
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(cfg.folderId)}?fields=id,name&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok)
+    throw new Error(
+      data.error?.message ||
+        `Can't open that folder (${res.status}). Check the folder ID and that this account can see it.`,
+    );
+  return { folderName: data.name ?? "(folder)" };
+}

@@ -1,8 +1,9 @@
 import { useSearchParams } from "react-router";
-import { ArrowDownToLine, Lock, ShieldCheck } from "lucide-react";
+import { ArrowDownToLine, Cloud, Lock, ShieldCheck } from "lucide-react";
 import FreshdeskImport from "../FreshdeskImport";
 import BackupRestore from "../BackupRestore";
 import DomainSettings from "../DomainSettings";
+import GoogleDriveStorage from "../GoogleDriveStorage";
 
 // The tabs across the top. The open tab is kept in the address
 // (/settings?tab=backup) so refreshing or sharing the link keeps it.
@@ -25,6 +26,12 @@ const TABS = [
     short: "Domain",
     icon: Lock,
   },
+  {
+    id: "storage",
+    label: "File Storage",
+    short: "Storage",
+    icon: Cloud,
+  },
 ];
 
 // What each tab shows
@@ -32,6 +39,7 @@ const PANELS = {
   import: FreshdeskImport,
   backup: BackupRestore,
   domain: DomainSettings,
+  storage: GoogleDriveStorage,
 };
 
 export default function Settings() {

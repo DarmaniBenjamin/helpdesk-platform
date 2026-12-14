@@ -1,0 +1,54 @@
+{
+  "passed": false,
+  "after": [
+    {
+      "name": "Lint",
+      "optional": false,
+      "status": "passed",
+      "seconds": 20,
+      "output": "\n> helpdesk-platform@0.0.0 lint\n> eslint .\n\n"
+    },
+    {
+      "name": "Website builds",
+      "optional": false,
+      "status": "passed",
+      "seconds": 2,
+      "output": "    5.15 kB │ gzip:   1.62 kB\ndist/assets/integrationParts-DJ3Do3lk.js      5.55 kB │ gzip:   1.65 kB\ndist/assets/ResetPassword-C82kf78K.js         5.73 kB │ gzip:   1.80 kB\ndist/assets/Feedback-CD0K6uu_.js              5.94 kB │ gzip:   1.86 kB\ndist/assets/PortalHome-CJzcZOuw.js            6.13 kB │ gzip:   1.89 kB\ndist/assets/AcceptInvite-CIKt0HHs.js          6.36 kB │ gzip:   2.05 kB\ndist/assets/AuthShell-C5I26RBd.js             6.39 kB │ gzip:   1.90 kB\ndist/assets/RequestForm-By74DEwS.js           7.80 kB │ gzip:   2.42 kB\ndist/assets/EmailReview-C2CoAgOK.js           8.86 kB │ gzip:   2.66 kB\ndist/assets/Attachments-COqhTWeA.js           9.30 kB │ gzip:   3.00 kB\ndist/assets/QuickBooksInvoices-DuKHhfy3.js    9.46 kB │ gzip:   2.73 kB\ndist/assets/AnswerModal-B2EIGcyL.js          11.42 kB │ gzip:   4.16 kB\ndist/assets/KnowledgeBase-C_kHDeDL.js        11.63 kB │ gzip:   3.04 kB\ndist/assets/PortalTicket-DF6PCWkI.js         11.68 kB │ gzip:   3.18 kB\ndist/assets/Customers-Crr2qVFm.js            12.57 kB │ gzip:   3.19 kB\ndist/assets/JobModal-CA6x04Us.js             13.40 kB │ gzip:   3.59 kB\ndist/assets/Login-DDHNTDwL.js                13.85 kB │ gzip:   4.29 kB\ndist/assets/Profile-CuvO2K7G.js              15.98 kB │ gzip:   4.00 kB\ndist/assets/Alerts-C_5kQCF3.js               16.16 kB │ gzip:   3.91 kB\ndist/assets/Inbox-DBvwNXN8.js                16.36 kB │ gzip:   4.17 kB\ndist/assets/TicketReview-Cc8NRj0r.js         17.09 kB │ gzip:   4.37 kB\ndist/assets/Reminders-B9GchZxW.js            18.33 kB │ gzip:   4.84 kB\ndist/assets/TicketAssignment-Bp4nG8TI.js     19.75 kB │ gzip:   5.12 kB\ndist/assets/Automation-DW5UIAeH.js           20.72 kB │ gzip:   5.20 kB\ndist/assets/Calendar-DqCyqm5e.js             23.01 kB │ gzip:   7.01 kB\ndist/assets/createLucideIcon-BM6Fvc1l.js     29.90 kB │ gzip:   9.90 kB\ndist/assets/Dashboard-D65hPpKQ.js            32.48 kB │ gzip:   9.26 kB\ndist/assets/CustomerDetail-CblPk7eU.js       32.76 kB │ gzip:   7.10 kB\ndist/assets/Performance-B_HpQa4L.js          36.28 kB │ gzip:   8.13 kB\ndist/assets/Reports-BDyAmhFL.js              42.02 kB │ gzip:  11.01 kB\ndist/assets/TicketDetail-FhSxHsuz.js         45.83 kB │ gzip:  11.00 kB\ndist/assets/Maintenance-ogRJcufL.js          52.44 kB │ gzip:  11.05 kB\ndist/assets/Team-K6vmDD0g.js                 52.91 kB │ gzip:  10.07 kB\ndist/assets/Integrations-KHMxCrVk.js        117.46 kB │ gzip:  22.04 kB\ndist/assets/Settings-D1ZmnWRX.js            157.18 kB │ gzip:  36.24 kB\ndist/assets/BarChart-CE9Nlkbb.js            377.62 kB │ gzip: 109.98 kB\ndist/assets/index-B2ibdvQR.js               593.24 kB │ gzip: 175.12 kB\n\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n✓ built in 1.33s\n"
+    },
+    {
+      "name": "Backend tests",
+      "optional": false,
+      "status": "failed",
+      "seconds": 2,
+      "output": "..\n# Subtest: applyEdits: find must match exactly once\nok 54 - applyEdits: find must match exactly once\n  ---\n  duration_ms: 1.067857\n  type: 'test'\n  ...\n# Subtest: applyEdits: create only makes new files; $ in replacements is kept as written\nok 55 - applyEdits: create only makes new files; $ in replacements is kept as written\n  ---\n  duration_ms: 0.519793\n  type: 'test'\n  ...\n# Subtest: stackFiles and diffPaths\nok 56 - stackFiles and diffPaths\n  ---\n  duration_ms: 0.66722\n  type: 'test'\n  ...\n# Subtest: lowRisk: only small, confident, fully checked, non-sensitive fixes\nok 57 - lowRisk: only small, confident, fully checked, non-sensitive fixes\n  ---\n  duration_ms: 0.643553\n  type: 'test'\n  ...\n# (node:903) ExperimentalWarning: Module mocking is an experimental feature and might change at any time\n# (Use `node --trace-warnings ...` to show where the warning was created)\n# Subtest: without saved settings or .env lines, nothing is set up\nok 58 - without saved settings or .env lines, nothing is set up\n  ---\n  duration_ms: 1.524941\n  type: 'test'\n  ...\n# Subtest: the GitHub App proves who it is with a correctly signed token\nok 59 - the GitHub App proves who it is with a correctly signed token\n  ---\n  duration_ms: 9.335832\n  type: 'test'\n  ...\n# Subtest: the app asks for only what's needed, and a name GitHub accepts\nok 60 - the app asks for only what's needed, and a name GitHub accepts\n  ---\n  duration_ms: 1.381844\n  type: 'test'\n  ...\n# Subtest: connected as the app: GitHub's API is used with the app's short-lived token\nok 61 - connected as the app: GitHub's API is used with the app's short-lived token\n  ---\n  duration_ms: 2.748027\n  type: 'test'\n  ...\n# Subtest: an AI key is encrypted with the repository's key before it goes to GitHub\nok 62 - an AI key is encrypted with the repository's key before it goes to GitHub\n  ---\n  duration_ms: 46.477827\n  type: 'test'\n  ...\n# Subtest: the chosen AI goes with each investigation\nok 63 - the chosen AI goes with each investigation\n  ---\n  duration_ms: 0.740593\n  type: 'test'\n  ...\n# Subtest: Continue with ChatGPT: a fresh access token is stored before an investigation\nok 64 - Continue with ChatGPT: a fresh access token is stored before an investigation\n  ---\n  duration_ms: 5.475111\n  type: 'test'\n  ...\n# Subtest: Continue with ChatGPT: a sign-in without plan usage is refused\nok 65 - Continue with ChatGPT: a sign-in without plan usage is refused\n  ---\n  duration_ms: 1.045316\n  type: 'test'\n  ...\n# Subtest: Continue with ChatGPT: the sign-in link uses PKCE and the right resource\nok 66 - Continue with ChatGPT: the sign-in link uses PKCE and the right resource\n  ---\n  duration_ms: 0.906971\n  type: 'test'\n  ...\n# Subtest: a sign-in link works once, and only for the person who started it\nok 67 - a sign-in link works once, and only for the person who started it\n  ---\n  duration_ms: 0.874907\n  type: 'test'\n  ...\n1..67\n# tests 67\n# suites 0\n# pass 66\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1599.672868\n"
+    },
+    {
+      "name": "Migrations (test database)",
+      "optional": false,
+      "status": "failed",
+      "seconds": 1,
+      "output": "file:///home/claude/helpdesk-platform/server/src/db/index.js:10\n  throw new Error(\n        ^\n\nError: No database is set: add DB_HOST, DB_NAME, DB_USER and DB_PASSWORD (or DATABASE_URL) to the environment variables, or copy .env.example to .env and fill it in.\n    at file:///home/claude/helpdesk-platform/server/src/db/index.js:10:9\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.4\n"
+    },
+    {
+      "name": "Server starts (test database)",
+      "optional": false,
+      "status": "failed",
+      "seconds": 1,
+      "output": "Seeding the test database failed:\nfile:///home/claude/helpdesk-platform/server/src/db/index.js:10\n  throw new Error(\n        ^\n\nError: No database is set: add DB_HOST, DB_NAME, DB_USER and DB_PASSWORD (or DATABASE_URL) to the environment variables, or copy .env.example to .env and fill it in.\n    at file:///home/claude/helpdesk-platform/server/src/db/index.js:10:9\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)\n\nNode.js v22.23.4\n"
+    },
+    {
+      "name": "Package audit (website)",
+      "optional": true,
+      "status": "failed",
+      "seconds": 1,
+      "output": "npm warn audit request to https://registry.npmjs.org/-/npm/v1/security/audits/quick failed, reason: self-signed certificate in certificate chain\nundefined\nnpm error audit endpoint returned an error\nnpm error A complete log of this run can be found in: /home/claude/.npm/_logs/2026-12-14T19_36_41_182Z-debug-0.log\n"
+    },
+    {
+      "name": "Package audit (server)",
+      "optional": true,
+      "status": "failed",
+      "seconds": 0,
+      "output": "npm warn audit request to https://registry.npmjs.org/-/npm/v1/security/audits/quick failed, reason: self-signed certificate in certificate chain\nundefined\nnpm error audit endpoint returned an error\nnpm error A complete log of this run can be found in: /home/claude/.npm/_logs/2026-12-14T19_36_41_828Z-debug-0.log\n"
+    }
+  ]
+}
