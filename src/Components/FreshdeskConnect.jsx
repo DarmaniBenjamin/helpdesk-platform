@@ -234,6 +234,28 @@ export default function FreshdeskConnect({ onFetched }) {
               </button>
             </div>
 
+            {/* Whether this key can actually see every ticket. An admin key
+                is scope 1 (all tickets); a plain agent's may be 2 (their
+                group) or 3 (their own), which would import only a slice. */}
+            {account.scope === 1 && (
+              <p className="flex items-center gap-1.5 text-xs text-brand">
+                <CircleCheck className="h-3.5 w-3.5 shrink-0" />
+                Administrator key — full access to every ticket.
+              </p>
+            )}
+            {(account.scope === 2 || account.scope === 3) && (
+              <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  This key can only see{" "}
+                  {account.scope === 3 ? "its own" : "its group's"} tickets, so
+                  an import would miss the rest. Use an{" "}
+                  <span className="font-medium">administrator's</span> API key
+                  for a complete import.
+                </span>
+              </p>
+            )}
+
             {/* The quick way, once tickets have been imported */}
             {tickets.length > 0 && !progress && (
               <div className="flex flex-col gap-3 rounded-lg border border-brand/30 bg-brand/5 p-3 sm:flex-row sm:items-center">
