@@ -160,12 +160,19 @@ async function getAll(connection, path, { limit = Infinity, ...options }) {
   return items.slice(0, limit);
 }
 
-// Checks the address and key work. Returns who the key belongs to.
+// Checks the address and key work. Returns who the key belongs to, and
+// how much it can see: ticket_scope is 1 = all tickets (what an import
+// needs), 2 = only their group's, 3 = only their own. An admin's key is
+// always scope 1; a plain agent's key may be 2 or 3, which would import
+// only a slice of the tickets.
 export async function testConnection(connection) {
   const me = await get(connection, "/agents/me");
+  const scope = Number(me.ticket_scope) || 0;
   return {
     name: me.contact?.name ?? "Freshdesk agent",
     email: me.contact?.email,
+    scope,
+    fullAccess: scope === 1,
   };
 }
 
