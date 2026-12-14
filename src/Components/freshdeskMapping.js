@@ -557,15 +557,21 @@ export function guessDepartment(group, departments) {
 // Freshdesk attachments -> a small {name, size, url} the server import
 // downloads and stores. Freshdesk gives each one a short-lived
 // attachment_url; the server fetches it during the import.
+//
+// The ticket LIST returns the original request's files as metadata (name,
+// size) but WITHOUT a link — the link only comes from fetching the ticket
+// on its own. So we keep a file that has a name even when it has no link
+// yet; the import refreshes the link (freshAttachmentUrls) before download.
+// Only a truly empty entry (no name and no link) is dropped.
 export function normalizeAttachments(list) {
   if (!Array.isArray(list)) return [];
   return list
+    .filter((a) => a && (a.name || a.file_name || a.attachment_url || a.url))
     .map((a) => ({
-      name: String(a?.name ?? a?.file_name ?? "file"),
-      size: Number(a?.size) || 0,
-      url: String(a?.attachment_url ?? a?.url ?? ""),
-    }))
-    .filter((a) => a.url);
+      name: String(a.name ?? a.file_name ?? "file"),
+      size: Number(a.size) || 0,
+      url: String(a.attachment_url ?? a.url ?? ""),
+    }));
 }
 
 // Freshdesk conversations -> this app's messages.

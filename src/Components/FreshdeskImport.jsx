@@ -724,6 +724,23 @@ export default function FreshdeskImport() {
             fresh.byName.get(a.name);
           if (url) a.url = url;
         }
+      // Add original-request files the ticket list never captured (it gives
+      // them a link only when the ticket is fetched on its own). They belong
+      // on the first message — the original request.
+      const first = msgs[0];
+      if (first && fresh.original?.length) {
+        first.attachments = first.attachments ?? [];
+        const have = new Set(
+          first.attachments.map((a) => `${a.name}\u0000${a.size ?? 0}`),
+        );
+        for (const o of fresh.original) {
+          const key = `${o.name}\u0000${o.size ?? 0}`;
+          if (!have.has(key)) {
+            first.attachments.push(o);
+            have.add(key);
+          }
+        }
+      }
     }
   }
 
