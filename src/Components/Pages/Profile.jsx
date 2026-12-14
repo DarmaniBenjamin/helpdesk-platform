@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import Avatar from "../Avatar";
 import PasswordCard from "../PasswordCard";
+import TwoFactorCard from "../TwoFactorCard";
 import RoleBadge from "../RoleBadge";
 import {
   inputClass,
@@ -311,6 +312,8 @@ export default function Profile() {
           </form>
 
           <PasswordCard />
+
+          <TwoFactorCard />
         </div>
       </div>
     </div>
