@@ -26,6 +26,14 @@ export const isDriveKey = (key) => String(key ?? "").startsWith(PREFIX);
 export const driveIdOf = (key) => String(key).slice(PREFIX.length);
 export const driveKey = (fileId) => `${PREFIX}${fileId}`;
 
+// Accepts either a bare folder ID or a pasted Drive link and returns just
+// the ID (the bit after /folders/, before any ?).
+export function folderIdFrom(value) {
+  const s = String(value ?? "").trim();
+  const m = s.match(/folders\/([^/?#]+)/);
+  return (m ? m[1] : s).trim();
+}
+
 // ---------- Settings in the database ----------
 
 async function readRow() {
@@ -84,7 +92,10 @@ export async function saveDriveConfig({
   const prev = await readRow();
   const value = {
     clientId: (clientId ?? prev.clientId ?? "").trim(),
-    folderId: (folderId ?? prev.folderId ?? "").trim(),
+    folderId:
+      folderId !== undefined
+        ? folderIdFrom(folderId)
+        : (prev.folderId ?? ""),
     clientSecretSealed: clientSecret?.trim()
       ? seal(clientSecret.trim())
       : (prev.clientSecretSealed ?? null),
