@@ -16,6 +16,9 @@ import crypto from "node:crypto";
 import { and, eq, gt, lt, ne } from "drizzle-orm";
 import { db } from "./db/index.js";
 import { users, sessions, userDepartments } from "./db/schema.js";
+import { sign } from "./secrets.js";
+import { unseal } from "./secrets.js";
+import { verifyTotp, hashRecoveryCode } from "./totp.js";
 
 const SESSION_COOKIE = "helpdesk_session";
 const SESSION_DAYS = 30;
@@ -49,6 +52,84 @@ function setSessionCookie(res, token, expires) {
   });
 }
 
+// ---------- Two-factor sign-in (TOTP, see twoFactor.js) ----------
+//
+// After the password, a person with 2FA on also enters a 6-digit code. The
+// password step issues a short-lived signed "pending" token (no session yet);
+// the code step checks it and only then starts the session.
+const TRUST_COOKIE = "helpdesk_2fa_trust";
+const PENDING_MINUTES = 10;
+const TRUST_DAYS = 30;
+
+// A value signed with the server key: `<id>.<expiryMs>.<signature>`. Used
+// for both the pending token and the "trust this device" cookie; `purpose`
+// keeps the two from being swapped.
+function signValue(purpose, id, expiresAt) {
+  const body = `${purpose}.${id}.${expiresAt}`;
+  return `${id}.${expiresAt}.${sign(body)}`;
+}
+function readSignedValue(purpose, value) {
+  const [id, expiresAt, signature] = String(value ?? "").split(".");
+  if (!id || !expiresAt || !signature) return null;
+  const expected = sign(`${purpose}.${id}.${expiresAt}`);
+  // Constant-time compare, and not expired
+  if (
+    signature.length !== expected.length ||
+    !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+  )
+    return null;
+  if (Date.now() > Number(expiresAt)) return null;
+  return id;
+}
+
+export const makePendingToken = (userId) =>
+  signValue("pending", userId, Date.now() + PENDING_MINUTES * 60_000);
+const readPendingToken = (token) => readSignedValue("pending", token);
+
+function setTrustCookie(res, userId) {
+  const expires = new Date(Date.now() + TRUST_DAYS * 24 * 60 * 60 * 1000);
+  res.cookie(TRUST_COOKIE, signValue("trust", userId, expires.getTime()), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: secureCookies && res.req.secure,
+    path: "/",
+    expires,
+  });
+}
+// Has this browser already done 2FA for this person in the last 30 days?
+function deviceTrusted(req, userId) {
+  const cookie = readCookie(req, TRUST_COOKIE);
+  return cookie != null && readSignedValue("trust", cookie) === String(userId);
+}
+
+// Checks a code against the person's TOTP secret or one of their unused
+// recovery codes. A used recovery code is removed so it can't be used again.
+// Returns true if the code was accepted.
+async function checkSecondFactor(user, code) {
+  const given = String(code ?? "").trim();
+  if (user.totpSecretSealed) {
+    let secret;
+    try {
+      secret = unseal(user.totpSecretSealed);
+    } catch {
+      secret = null;
+    }
+    if (secret && verifyTotp(secret, given)) return true;
+  }
+  // A recovery code (stored only as hashes)
+  const hash = hashRecoveryCode(given);
+  if ((user.totpRecoveryCodes ?? []).includes(hash)) {
+    await db
+      .update(users)
+      .set({
+        totpRecoveryCodes: user.totpRecoveryCodes.filter((h) => h !== hash),
+      })
+      .where(eq(users.id, user.id));
+    return true;
+  }
+  return false;
+}
+
 // What the front end is allowed to see about a person (never the
 // password). Dates are sent as milliseconds, like the rest of the app.
 // Pass `departmentIds` when you already have them, to save a lookup.
@@ -73,6 +154,7 @@ export async function publicUser(user, departmentIds) {
     status: user.status,
     customerId: user.customerId,
     maintenance: Boolean(user.maintenance), // see db/schema.js
+    totpEnabled: Boolean(user.totpEnabled), // two-factor on? (twoFactor.js)
     freshdeskAgentId: user.freshdeskAgentId ?? null, // see db/schema.js
     departments,
     invitedAt: ms(user.invitedAt),
@@ -224,24 +306,65 @@ authRouter.post("/login", async (req, res) => {
   }
   attempts.delete(key);
 
-  // Tidy up: remove any of this person's sessions that have run out
+  // Two-factor: if it's on and this browser isn't already trusted, the
+  // password alone isn't enough — ask for the code next. No session yet.
+  if (user.totpEnabled && !deviceTrusted(req, user.id)) {
+    return res.json({
+      twoFactorRequired: true,
+      pending: makePendingToken(user.id),
+    });
+  }
+
+  await finishLogin(res, user);
+});
+
+// The second step: a 2FA code (or a recovery code) for the pending sign-in.
+authRouter.post("/login/2fa", async (req, res) => {
+  const userId = readPendingToken(req.body?.pending);
+  if (!userId) {
+    return res
+      .status(401)
+      .json({ error: "That took too long. Sign in again." });
+  }
+  // Wrong codes are rate-limited the same way wrong passwords are
+  const key = `2fa|${req.ip}|${userId}`;
+  const place = `${req.ip}|*`;
+  if (isBlocked(key) || isBlocked(place, MAX_FROM_ONE_PLACE)) {
+    return res
+      .status(429)
+      .json({ error: "Too many wrong codes. Wait 15 minutes and try again." });
+  }
+
+  const [user] = await db.select().from(users).where(eq(users.id, userId));
+  if (!user || !user.totpEnabled || user.status !== "active") {
+    return res.status(401).json({ error: "Sign in again." });
+  }
+  if (!(await checkSecondFactor(user, req.body?.code))) {
+    recordFailure(key);
+    recordFailure(place);
+    return res.status(401).json({ error: "That code isn't right." });
+  }
+  attempts.delete(key);
+
+  if (req.body?.trustDevice === true) setTrustCookie(res, user.id);
+  await finishLogin(res, user);
+});
+
+// Starts the session and returns the person — shared by both login steps.
+async function finishLogin(res, user) {
   await db
     .delete(sessions)
     .where(
       and(eq(sessions.userId, user.id), lt(sessions.expiresAt, new Date())),
     );
-
-  // A new session
   await startSession(res, user.id);
-
   const now = new Date();
   await db
     .update(users)
     .set({ lastActiveAt: now })
     .where(eq(users.id, user.id));
-
   res.json({ user: await publicUser({ ...user, lastActiveAt: now }) });
-});
+}
 
 // Who am I? The front end asks this when it first opens.
 authRouter.get("/me", async (req, res) => {

@@ -107,6 +107,13 @@ export const users = pgTable("users", {
   status: memberStatusEnum("status").notNull().default("invited"),
   // Never the password itself: a scrambled version that can only be checked
   passwordHash: text("password_hash"),
+  // Two-factor sign-in (TOTP / authenticator app, see twoFactor.js). The
+  // secret is sealed (secrets.js) so a copy of the database can't be used to
+  // generate codes. Recovery codes are stored only as hashes. All null/empty
+  // until the person turns 2FA on, so accounts without it are unaffected.
+  totpSecretSealed: text("totp_secret_sealed"),
+  totpEnabled: boolean("totp_enabled").notNull().default(false),
+  totpRecoveryCodes: text("totp_recovery_codes").array().notNull().default([]),
   // Maintenance access: the developer who looks after the helpdesk, with
   // the same access as the Super Admin (auth.js). Set and removed by the
   // Super Admin only; listed in its own section on the Team page (seen by

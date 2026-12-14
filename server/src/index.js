@@ -14,6 +14,7 @@ import { db } from "./db/index.js";
 import { explainDatabaseError } from "./config.js";
 import { tickets } from "./db/schema.js";
 import { authRouter, loadSession } from "./auth.js";
+import { twoFactorRouter } from "./twoFactor.js";
 import { confirmRouter, requireConfirmation } from "./confirm.js";
 import {
   teamRouter,
@@ -278,6 +279,7 @@ app.use("/api/auth/me", (req, res, next) => {
 
 // ---------- The API ----------
 app.use("/api/auth", authRouter); // signing in and out
+app.use("/api/2fa", twoFactorRouter); // two-factor setup (signed-in users)
 app.use("/api/confirm", confirmRouter); // codes for important actions
 app.use("/api/me", meRouter); // your own profile
 app.use("/api/team", teamRouter); // the team, invites, access levels
