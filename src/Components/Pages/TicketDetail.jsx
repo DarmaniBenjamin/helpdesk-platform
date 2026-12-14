@@ -344,9 +344,9 @@ const NOTE_CHANNELS = [
   { id: "", label: "Just a note", icon: Lock },
 ];
 
-// Which ways can reach this customer, and which to start on: how the
-// ticket came in (email), else WhatsApp (how customers usually reach
-// you), else email, else a note
+// Which ways can reach this customer. The box always starts on Note, so
+// opening a ticket doesn't risk firing off a reply by accident; switch to
+// email/WhatsApp/portal when you actually want to answer the customer.
 function replyWays(ticket) {
   const customer = ticket.requester;
   const email =
@@ -355,16 +355,7 @@ function replyWays(ticket) {
   const ways = { email, whatsapp, portal: false, note: true };
   // Only a portal login to reach them: replies show there
   if (!email && !whatsapp && ticket.portalAccess) ways.portal = true;
-  const start = ticket.emailTo
-    ? "email"
-    : whatsapp
-      ? "whatsapp"
-      : email
-        ? "email"
-        : ways.portal
-          ? "portal"
-          : "note";
-  return { ways, start };
+  return { ways, start: "note" };
 }
 
 // Why a way can't be used, for its tooltip
