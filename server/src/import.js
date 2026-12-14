@@ -319,6 +319,7 @@ export async function importTicketsBatch(incoming, mode) {
                   id: messages.id,
                   createdAt: messages.createdAt,
                   body: messages.body,
+                  bodyHtml: messages.bodyHtml,
                   authorName: messages.authorName,
                 })
                 .from(messages)
@@ -327,11 +328,14 @@ export async function importTicketsBatch(incoming, mode) {
           );
           // Replies and notes already here: put right who wrote them (an
           // earlier import could only show the support mailbox for agents
-          // who had left)
+          // who had left), and fill in the Freshdesk formatting on messages
+          // that were imported before formatting was kept — only when a
+          // message has none yet, so an edit made here isn't overwritten.
           for (const m of conversation) {
             const old = here.get(key(m));
+            if (!old) continue;
+            const set = {};
             if (
-              old &&
               m.kind !== "customer" &&
               old.authorName !== m.authorName &&
               // only a real name, never back to a mailbox or a generic label
@@ -339,9 +343,12 @@ export async function importTicketsBatch(incoming, mode) {
               m.authorName !== "Freshdesk agent" &&
               m.authorName !== "Agent"
             )
+              set.authorName = m.authorName;
+            if (m.bodyHtml && !old.bodyHtml) set.bodyHtml = m.bodyHtml;
+            if (Object.keys(set).length)
               await tx
                 .update(messages)
-                .set({ authorName: m.authorName })
+                .set(set)
                 .where(eq(messages.id, old.id));
           }
           if (values.updatedAt.getTime() <= existing.updatedAt.getTime())
