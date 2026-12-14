@@ -8,7 +8,9 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
-dist
+# dist is committed on purpose: SiteGround serves the pre-built frontend so
+# a deploy only installs the small backend (no heavy frontend rebuild on the
+# server). Rebuild with `npm run build` and commit dist when the UI changes.
 dist-ssr
 # The deploy builds the next version here first (deploy/update.sh)
 dist-next

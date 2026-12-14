@@ -1,0 +1,2 @@
+function e(e){let t=String(e??``);return typeof e==`string`&&/^[=+\-@\t\r]/.test(t)?`'${t}`:t}function t(t,n){let r=t.map(t=>t.map(t=>`"${e(t).replaceAll(`"`,`""`)}"`).join(`,`)).join(`
+`),i=URL.createObjectURL(new Blob([`﻿`+r],{type:`text/csv;charset=utf-8`})),a=document.createElement(`a`);a.href=i,a.download=n,a.click(),setTimeout(()=>URL.revokeObjectURL(i),1e3)}export{t};
