@@ -231,7 +231,12 @@ export const messages = pgTable(
       onDelete: "set null",
     }),
     authorName: text("author_name").notNull(),
+    // Plain text: used for search, lists, and lining imported files up with
+    // their message. Always set.
     body: text("body").notNull(),
+    // The same content with formatting (bold, lists, links…), as sanitized
+    // HTML, when there is any. Null means plain `body` is all there is.
+    bodyHtml: text("body_html"),
     // For history lines: what kind of change it was, e.g. "assigned" or
     // "status:closed" (see activity.js for which show in the ticket)
     eventType: text("event_type"),

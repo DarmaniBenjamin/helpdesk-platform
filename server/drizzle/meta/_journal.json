@@ -169,6 +169,13 @@
       "when": 1796218568753,
       "tag": "0023_remember_freshdesk_group",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797281478353,
+      "tag": "0024_messages_body_html",
+      "breakpoints": true
     }
   ]
 }

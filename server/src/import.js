@@ -31,6 +31,7 @@ import { ADMINS, STAFF } from "./permissions.js";
 import { BadInput } from "./validate.js";
 import { getSla } from "./sla.js";
 import { importAttachments, downloadToBuffer } from "./freshdeskAttachments.js";
+import { sanitizeHtml } from "./richText.js";
 
 export const importRouter = Router();
 
@@ -280,6 +281,8 @@ export async function importTicketsBatch(incoming, mode) {
         kind: MESSAGE_KINDS.includes(m?.kind) ? m.kind : "agent",
         authorName: text(m?.author, 100) || "Freshdesk",
         body: text(m?.body, 100000),
+        // Freshdesk's formatted version, cleaned before it's stored.
+        bodyHtml: sanitizeHtml(text(m?.html, 200000)),
         createdAt: date(m?.at, createdAt),
       }));
 
