@@ -22,7 +22,9 @@ import {
   attachmentAllowed,
   cleanFileName,
   endingOf,
+  mimeOf,
 } from "./attachments.js";
+import { driveEnabled, uploadBuffer, driveKey } from "./drive.js";
 
 // Match a converted message to the row that was saved for it, the same way
 // the ticket import does: same creation time, same (trimmed, capped) body.
@@ -56,6 +58,9 @@ export async function importAttachments(
   let failed = 0;
   let noMatch = 0; // couldn't line the file up with a saved message
   const problems = []; // a few human-readable reasons, for diagnosis
+
+  // When Google Drive storage is on, imported files go there, not to disk.
+  const toDrive = await driveEnabled();
 
   for (const t of tickets ?? []) {
     if (signal?.aborted) break;
@@ -149,11 +154,17 @@ export async function importAttachments(
             problems.push(`#${t.id} ${name}: downloaded empty`);
           continue;
         }
-        const storageKey = `${crypto.randomUUID()}.${endingOf(name) || "bin"}`;
         try {
-          // File first, then the record: a file with no record is tidied
-          // up later, but a record with no file would 404.
-          await fs.promises.writeFile(path.join(UPLOAD_DIR, storageKey), buf);
+          // On Drive: upload and keep its file ID. On disk: a random name,
+          // file written first (a file with no record is tidied up later,
+          // but a record with no file would 404).
+          let storageKey;
+          if (toDrive) {
+            storageKey = driveKey(await uploadBuffer(buf, name, mimeOf(name)));
+          } else {
+            storageKey = `${crypto.randomUUID()}.${endingOf(name) || "bin"}`;
+            await fs.promises.writeFile(path.join(UPLOAD_DIR, storageKey), buf);
+          }
           await db.insert(attachments).values({
             ticketId: t.id,
             messageId,

@@ -25,6 +25,15 @@ import { attachments, messages, tickets } from "./db/schema.js";
 import { requireAuth } from "./auth.js";
 import { STAFF } from "./permissions.js";
 import { BadInput } from "./validate.js";
+import {
+  driveEnabled,
+  uploadBuffer,
+  streamToResponse,
+  deleteFromDrive,
+  isDriveKey,
+  driveIdOf,
+  driveKey,
+} from "./drive.js";
 
 export const attachmentsRouter = Router();
 
@@ -90,6 +99,10 @@ const SHOWN_IN_PAGE = new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp"]);
 const PLAYED_IN_PAGE = new Set(["wav", "mp3", "m4a", "ogg", "opus", "aac"]);
 
 export const endingOf = (name) => path.extname(name).slice(1).toLowerCase();
+
+// The content type Uplink serves a file as, from its name
+export const mimeOf = (name) =>
+  FILE_TYPES[endingOf(name)] || "application/octet-stream";
 
 // Is this a kind of file Uplink accepts? (Same rule as uploads, so an
 // imported file behaves exactly like one added here.) Used by the Freshdesk
@@ -168,17 +181,31 @@ function receiveFiles(req, res, next) {
 attachmentsRouter.post("/", requireAuth, receiveFiles, async (req, res) => {
   const files = req.files ?? [];
   if (files.length === 0) throw new BadInput("Pick a file to attach.");
-  const rows = await db
-    .insert(attachments)
-    .values(
-      files.map((f) => ({
-        uploadedById: req.user.id,
-        fileName: cleanFileName(f.originalname),
-        size: f.size,
-        storageKey: f.filename,
-      })),
-    )
-    .returning();
+  // When Google Drive storage is on, move each file there (and off this
+  // server's disk) as soon as it arrives; otherwise it stays in uploads.
+  const toDrive = await driveEnabled();
+  const values = [];
+  for (const f of files) {
+    const name = cleanFileName(f.originalname);
+    let storageKey = f.filename;
+    if (toDrive) {
+      const buf = await fs.promises.readFile(path.join(UPLOAD_DIR, f.filename));
+      const id = await uploadBuffer(
+        buf,
+        name,
+        FILE_TYPES[endingOf(name)] || "application/octet-stream",
+      );
+      storageKey = driveKey(id);
+      await fs.promises.unlink(path.join(UPLOAD_DIR, f.filename)).catch(() => {});
+    }
+    values.push({
+      uploadedById: req.user.id,
+      fileName: name,
+      size: f.size,
+      storageKey,
+    });
+  }
+  const rows = await db.insert(attachments).values(values).returning();
   res.status(201).json(rows.map(publicAttachment));
 });
 
@@ -258,6 +285,10 @@ export function removeFiles(storageKeys) {
 }
 
 function removeFile(storageKey) {
+  if (isDriveKey(storageKey)) {
+    deleteFromDrive(driveIdOf(storageKey));
+    return;
+  }
   fs.promises
     .unlink(path.join(UPLOAD_DIR, storageKey))
     .catch((err) => err.code !== "ENOENT" && console.error(err.message));
@@ -292,8 +323,9 @@ attachmentsRouter.get("/:id", requireAuth, async (req, res) => {
   if (!allowed) throw new BadInput("That file doesn't exist.", 404);
 
   const ending = endingOf(file.fileName);
-  const where = path.join(UPLOAD_DIR, file.storageKey);
-  if (!fs.existsSync(where))
+  const onDrive = isDriveKey(file.storageKey);
+  const where = onDrive ? null : path.join(UPLOAD_DIR, file.storageKey);
+  if (!onDrive && !fs.existsSync(where))
     throw new BadInput("That file is missing from the server.", 404);
 
   res.set({
@@ -314,6 +346,17 @@ attachmentsRouter.get("/:id", requireAuth, async (req, res) => {
       "Content-Disposition",
       res.get("Content-Disposition").replace(/^attachment/, "inline"),
     );
+  if (onDrive) {
+    // Streamed straight from Google Drive, never stored on this server.
+    try {
+      await streamToResponse(driveIdOf(file.storageKey), res);
+    } catch (err) {
+      console.error("Drive serve:", err.message);
+      if (!res.headersSent)
+        throw new BadInput("That file couldn't be loaded from Drive.", 502);
+    }
+    return;
+  }
   res.sendFile(where, { dotfiles: "allow" }); // (apps in hidden folders)
 });
 

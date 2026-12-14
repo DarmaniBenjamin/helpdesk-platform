@@ -26,6 +26,7 @@ import { ticketsRouter, startTrashPurge } from "./tickets.js";
 import { answersRouter } from "./answers.js";
 import { rulesRouter, automationsRouter, settingsRouter } from "./setup.js";
 import { importRouter } from "./import.js";
+import { driveRouter } from "./driveStorage.js";
 import { liveRouter, sendToEveryone } from "./live.js";
 import {
   attachmentsRouter,
@@ -297,6 +298,7 @@ app.use("/api/live", liveRouter); // live updates, who's on which page
 app.use("/api/notifications", notificationsRouter); // the bell
 app.use("/api/push", pushRouter); // desktop/phone notifications on and off
 app.use("/api/attachments", attachmentsRouter); // files on tickets
+app.use("/api/drive", driveRouter); // Settings → Google Drive storage (Admins)
 app.use("/api/backup/offsite", offsiteRouter); // copies in the cloud (Super Admin)
 app.use("/api/backup", backupRouter); // backups and restoring (Super Admin)
 app.use("/api/sla", slaRouter); // SLA targets (changed by Admins)

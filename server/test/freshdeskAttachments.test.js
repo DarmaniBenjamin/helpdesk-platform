@@ -26,10 +26,22 @@ mock.module("../src/attachments.js", {
     MAX_FILE_SIZE: 25 * 1024 * 1024,
     endingOf: (n) => path.extname(n).slice(1).toLowerCase(),
     cleanFileName: (n) => path.basename(String(n || "file")).slice(-150),
+    mimeOf: () => "application/octet-stream",
     attachmentAllowed: (n) =>
       ["pdf", "png", "jpg", "txt", "docx"].includes(
         path.extname(n).slice(1).toLowerCase(),
       ),
+  },
+});
+
+// Google Drive storage: off by default (files go to the temp uploads
+// folder); flip driveOn to test the Drive path.
+let driveOn = false;
+mock.module("../src/drive.js", {
+  namedExports: {
+    driveEnabled: async () => driveOn,
+    uploadBuffer: async (buf, name) => `fid-${name}`,
+    driveKey: (id) => `drive:${id}`,
   },
 });
 
@@ -92,6 +104,31 @@ test("downloads a file and links it to the matching message", async () => {
   assert.equal(attRows[0].fileName, "note.pdf");
   // the file really landed in the uploads folder
   assert.equal(fs.existsSync(path.join(UPLOAD_DIR, attRows[0].storageKey)), true);
+});
+
+test("stores on Google Drive when Drive storage is on", async () => {
+  reset();
+  driveOn = true;
+  try {
+    const tickets = [
+      {
+        id: 10,
+        messages: [
+          { at: 1000, body: "hello", attachments: [{ name: "note.pdf", size: 5, url: "u://note" }] },
+        ],
+      },
+    ];
+    const res = await importAttachments(tickets, async () => Buffer.from("hi"), {});
+    assert.equal(res.added, 1);
+    // stored by its Drive file ID, not written to the server's disk
+    assert.equal(attRows[0].storageKey, "drive:fid-note.pdf");
+    assert.equal(
+      fs.existsSync(path.join(UPLOAD_DIR, attRows[0].storageKey)),
+      false,
+    );
+  } finally {
+    driveOn = false;
+  }
 });
 
 test("a re-import doesn't duplicate a file already on the message", async () => {
