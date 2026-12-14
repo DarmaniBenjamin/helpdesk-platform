@@ -591,6 +591,7 @@ export default function DataProvider({ children }) {
     onProgress,
     peopleLinks = [],
     teamLinks = [],
+    refreshAttachments = null,
   ) {
     const totals = {
       customers: { added: 0, updated: 0, skipped: 0 },
@@ -680,13 +681,27 @@ export default function DataProvider({ children }) {
       (t.messages ?? []).some((m) => m.attachments?.length),
     );
     for (let i = 0; i < withFiles.length; i += 20) {
+      const batch = withFiles.slice(i, i + 20);
+      const done = Math.min(i + 20, withFiles.length);
+      // Freshdesk file links expire, so mint fresh ones for this batch right
+      // before the server downloads them. Best effort — never fatal.
+      if (refreshAttachments) {
+        onProgress?.(
+          `Refreshing attachment links… ${done} of ${withFiles.length} tickets`,
+        );
+        try {
+          await refreshAttachments(batch);
+        } catch {
+          // keep going with whatever links we have
+        }
+      }
       onProgress?.(
-        `Downloading attachments… ${Math.min(i + 20, withFiles.length)} of ${withFiles.length} tickets`,
+        `Downloading attachments… ${done} of ${withFiles.length} tickets`,
       );
       try {
         const r = await api("/import/attachments", {
           method: "POST",
-          body: { tickets: withFiles.slice(i, i + 20) },
+          body: { tickets: batch },
         });
         totals.files.found += r.found ?? 0;
         totals.files.added += r.added ?? 0;

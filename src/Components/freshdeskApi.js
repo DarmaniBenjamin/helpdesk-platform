@@ -176,6 +176,44 @@ export async function testConnection(connection) {
   };
 }
 
+// Freshdesk's attachment_url is a short-lived link that expires soon after
+// it's handed out. A big import pulls the links over hours, so by the time
+// the files are downloaded they've gone stale (HTTP 403). This re-fetches
+// one ticket to mint FRESH links right before its files are downloaded.
+// Returns { byKey, byName }: a file's name(+size) -> a fresh url. Set
+// withConversations when any file sits on a reply/note (an extra call);
+// leave it off when every file is on the original request.
+export async function freshAttachmentUrls(
+  connection,
+  ticketId,
+  { signal, withConversations = true } = {},
+) {
+  const byKey = new Map();
+  const byName = new Map();
+  const add = (list) => {
+    for (const a of list ?? []) {
+      const url = a?.attachment_url ?? a?.url;
+      if (!url) continue;
+      const name = String(a?.name ?? a?.file_name ?? "");
+      byKey.set(`${name}\u0000${Number(a?.size) || 0}`, url);
+      byName.set(name, url);
+    }
+  };
+  // The ticket itself carries the original request's files.
+  const ticket = await get(connection, `/tickets/${ticketId}`, { signal });
+  add(ticket.attachments);
+  // Replies and notes carry theirs on the conversations.
+  if (withConversations) {
+    const convs = await getAll(
+      connection,
+      `/tickets/${ticketId}/conversations`,
+      { signal },
+    );
+    for (const c of convs) add(c.attachments);
+  }
+  return { byKey, byName };
+}
+
 // Just the agents, each as { id, name, email } — for filling in names on
 // the People screen after an import that couldn't read the agent list.
 // Tries the whole list first; if that's not allowed (403) or missing

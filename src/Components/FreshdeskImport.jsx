@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Card from "./Card";
 import FreshdeskConnect from "./FreshdeskConnect";
+import { freshAttachmentUrls } from "./freshdeskApi";
 import Pagination from "./Pagination";
 import { pageOf, pageCount } from "./paging";
 import {
@@ -487,6 +488,10 @@ export default function FreshdeskImport() {
   const fileInput = useRef(null);
 
   const [source, setSource] = useState(null); // what's in the uploaded file(s)
+  // The live Freshdesk connection, kept only while the page is open (never
+  // saved), so the import can refresh each file's short-lived link before
+  // downloading it. Null for a JSON-file import (no connection).
+  const [connection, setConnection] = useState(null);
   const [fileError, setFileError] = useState("");
   const [dragging, setDragging] = useState(false);
 
@@ -688,6 +693,40 @@ export default function FreshdeskImport() {
   ]);
 
   // Saves everything to the database, in batches, showing how far it got
+  // Freshdesk's file links expire soon after they're handed out, so for a
+  // long import they're dead by download time. Right before each batch of
+  // tickets is sent to the server to download, re-fetch those tickets to
+  // mint fresh links and swap them in. Mutates the tickets in place. Best
+  // effort: a ticket that can't be refreshed keeps its old link (that
+  // ticket's files may fail, the rest still come in). Does nothing for a
+  // JSON-file import, which has no live connection.
+  async function refreshAttachments(ticketsBatch) {
+    if (!connection?.apiKey) return;
+    for (const t of ticketsBatch) {
+      const msgs = t.messages ?? [];
+      // Only the original request's files need just the ticket; a file on a
+      // reply or note needs the conversations too (an extra call).
+      const needConversations = msgs
+        .slice(1)
+        .some((m) => m.attachments?.length);
+      let fresh;
+      try {
+        fresh = await freshAttachmentUrls(connection, t.id, {
+          withConversations: needConversations,
+        });
+      } catch {
+        continue;
+      }
+      for (const m of msgs)
+        for (const a of m.attachments ?? []) {
+          const url =
+            fresh.byKey.get(`${a.name}\u0000${a.size ?? 0}`) ??
+            fresh.byName.get(a.name);
+          if (url) a.url = url;
+        }
+    }
+  }
+
   async function runImport() {
     setImportError("");
     setImporting("Starting…");
@@ -713,6 +752,7 @@ export default function FreshdeskImport() {
         setImporting,
         peopleLinks,
         teamLinks,
+        refreshAttachments,
       );
       setResult({
         customers: saved.customers,
@@ -750,7 +790,10 @@ export default function FreshdeskImport() {
       {/* Step 1a: get the data straight from Freshdesk */}
       {!source && (
         <FreshdeskConnect
-          onFetched={(data, label) => showFound(data, [label])}
+          onFetched={(data, label, conn) => {
+            setConnection(conn ?? null);
+            showFound(data, [label]);
+          }}
         />
       )}
 
