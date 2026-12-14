@@ -174,12 +174,15 @@ export function newToken() {
   return { token, tokenHash: hashToken(token) };
 }
 
-// Signs someone in: saves a new session and sets the cookie
+// Signs someone in: saves a new session and sets the cookie. Returns the raw
+// token so a native app (which can't use cookies cleanly) can keep it and
+// send it as an Authorization: Bearer header instead.
 export async function startSession(res, userId) {
   const { token, tokenHash } = newToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await db.insert(sessions).values({ tokenHash, userId, expiresAt: expires });
   setSessionCookie(res, token, expires);
+  return token;
 }
 
 // ---------- Slowing down password guessing ----------
@@ -216,7 +219,11 @@ function recordFailure(key) {
 // Runs on every request: if there's a valid session cookie, the signed-in
 // person is put on req.user for the routes to use
 export async function loadSession(req, res, next) {
-  const token = readCookie(req, SESSION_COOKIE);
+  // The web sends the session in a cookie; a native app sends the same token
+  // in an "Authorization: Bearer <token>" header.
+  const header = req.headers.authorization ?? "";
+  const bearer = header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+  const token = bearer || readCookie(req, SESSION_COOKIE);
   if (!token) return next();
 
   const tokenHash = hashToken(token);
@@ -315,7 +322,7 @@ authRouter.post("/login", async (req, res) => {
     });
   }
 
-  await finishLogin(res, user);
+  await finishLogin(res, user, req.body?.app === true);
 });
 
 // The second step: a 2FA code (or a recovery code) for the pending sign-in.
@@ -347,23 +354,28 @@ authRouter.post("/login/2fa", async (req, res) => {
   attempts.delete(key);
 
   if (req.body?.trustDevice === true) setTrustCookie(res, user.id);
-  await finishLogin(res, user);
+  await finishLogin(res, user, req.body?.app === true);
 });
 
 // Starts the session and returns the person — shared by both login steps.
-async function finishLogin(res, user) {
+// `app` true: also return the session token in the body, for a native app to
+// keep and send as a Bearer header (the web ignores it and uses the cookie).
+async function finishLogin(res, user, app = false) {
   await db
     .delete(sessions)
     .where(
       and(eq(sessions.userId, user.id), lt(sessions.expiresAt, new Date())),
     );
-  await startSession(res, user.id);
+  const token = await startSession(res, user.id);
   const now = new Date();
   await db
     .update(users)
     .set({ lastActiveAt: now })
     .where(eq(users.id, user.id));
-  res.json({ user: await publicUser({ ...user, lastActiveAt: now }) });
+  res.json({
+    user: await publicUser({ ...user, lastActiveAt: now }),
+    ...(app ? { token } : {}),
+  });
 }
 
 // Who am I? The front end asks this when it first opens.
