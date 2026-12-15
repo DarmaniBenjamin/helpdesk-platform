@@ -49,6 +49,7 @@ import { remindersRouter, startReminders } from "./reminders.js";
 import { locationRouter } from "./location.js";
 import { freshdeskRouter } from "./freshdesk.js";
 import { freshdeskImportRouter } from "./freshdeskImport.js";
+import { customerLocationsRouter } from "./customerLocations.js";
 import { slaRouter } from "./sla.js";
 import { requestsRouter } from "./requests.js";
 import { domainsRouter, seedSiteDomains } from "./domains.js";
@@ -301,6 +302,7 @@ app.use("/api/live", liveRouter); // live updates, who's on which page
 app.use("/api/notifications", notificationsRouter); // the bell
 app.use("/api/push", pushRouter); // desktop/phone notifications on and off
 app.use("/api/attachments", attachmentsRouter); // files on tickets
+app.use("/api/locations", customerLocationsRouter); // customer site locations (staff)
 app.use("/api/drive", driveRouter); // Settings → Google Drive storage (Admins)
 app.use("/api/backup/offsite", offsiteRouter); // copies in the cloud (Super Admin)
 app.use("/api/backup", backupRouter); // backups and restoring (Super Admin)

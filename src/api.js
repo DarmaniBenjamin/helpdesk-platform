@@ -114,3 +114,30 @@ export async function uploadFiles(files) {
   if (data === null) throw new ApiError(NOT_OUR_SERVER, res.status);
   return data;
 }
+
+// Uploads one photo for a customer location (customerLocations.js). Returns
+// the saved photo { id, fileName, url }.
+export async function uploadLocationPhoto(locationId, file) {
+  const form = new FormData();
+  form.append("photo", file, file.name);
+  let res;
+  try {
+    res = await fetch(`/api/locations/${locationId}/photos`, {
+      method: "POST",
+      body: form,
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new ApiError("Can't reach the server. Check your connection.", 0);
+  }
+  const isJson = (res.headers.get("content-type") ?? "").includes("json");
+  const data = isJson ? await res.json().catch(() => null) : null;
+  if (!res.ok)
+    throw new ApiError(
+      data?.error ??
+        (res.status === 413 ? "That photo is too big." : "Upload failed."),
+      res.status,
+    );
+  if (data === null) throw new ApiError(NOT_OUR_SERVER, res.status);
+  return data;
+}

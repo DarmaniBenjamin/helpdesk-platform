@@ -1,1 +1,0 @@
-import{n as e}from"./createLucideIcon-DW12Ni9B.js";import{b as t}from"./index-D-lOeVgE.js";var n=e();function r({role:e}){let{label:r,badge:i,icon:a}=t[e],o=a;return(0,n.jsxs)(`span`,{className:`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${i}`,children:[(0,n.jsx)(o,{className:`h-3.5 w-3.5`}),r]})}export{r as t};

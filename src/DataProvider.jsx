@@ -1035,6 +1035,7 @@ export default function DataProvider({ children }) {
     confirm = false,
     billInQuickbooks = false,
     assignee = null,
+    locationId = null,
   }) {
     // confirm: email the customer "we got your request" (Add Ticket).
     // The answer says whether it went: ticket.confirmation { sent, why }
@@ -1052,6 +1053,7 @@ export default function DataProvider({ children }) {
           confirm,
           billInQuickbooks,
           assignee,
+          locationId,
         },
       }),
     );

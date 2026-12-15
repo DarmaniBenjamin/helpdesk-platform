@@ -50,7 +50,8 @@ import Droplets from "../Droplets";
 import TicketJobs from "../TicketJobs";
 import TicketInvoice from "../TicketInvoice";
 import AnswerModal from "../AnswerModal";
-import { directionsLink } from "../../location";
+import { directionsLink, mapsLink } from "../../location";
+import { api } from "../../api";
 
 // Turns a time into the format a date-time input expects, e.g. "2026-09-24T17:30"
 function toInputValue(time) {
@@ -812,6 +813,8 @@ function Properties({ ticket, me, onChange, onDelete }) {
         <DueLabel ticket={ticket} />
       </label>
 
+      <TicketLocation ticket={ticket} onChange={onChange} />
+
       {/* Admins and the Super Admin only; asks before deleting */}
       {can(me.role, "deleteTickets") && (
         <button
@@ -822,6 +825,101 @@ function Properties({ ticket, me, onChange, onDelete }) {
           <Trash2 className="h-4 w-4" />
           Delete ticket
         </button>
+      )}
+    </div>
+  );
+}
+
+// Which of the customer's saved locations this job is at — pick it, and see
+// the building photo + directions so you go to the exact right place.
+function TicketLocation({ ticket, onChange }) {
+  const [locations, setLocations] = useState(null); // null = loading
+  useEffect(() => {
+    let live = true;
+    api(`/locations?customerId=${ticket.customerId}`)
+      .then((r) => live && setLocations(r.locations))
+      .catch(() => live && setLocations([]));
+    return () => {
+      live = false;
+    };
+  }, [ticket.customerId]);
+
+  // Nothing saved for this customer yet: point to their page to add one
+  if (locations !== null && locations.length === 0) {
+    return (
+      <div className={labelClass}>
+        Location
+        <p className="text-xs text-muted">
+          No locations saved for this customer yet. Add them on the customer's
+          page.
+        </p>
+      </div>
+    );
+  }
+
+  const chosen = locations?.find((l) => l.id === ticket.locationId) ?? null;
+  const place =
+    chosen && chosen.latitude != null && chosen.longitude != null
+      ? { lat: chosen.latitude, lng: chosen.longitude }
+      : null;
+
+  return (
+    <div className={labelClass}>
+      Location
+      <select
+        value={ticket.locationId ?? ""}
+        onChange={(e) => onChange({ locationId: e.target.value || null })}
+        disabled={locations === null}
+        className={`${inputClass} cursor-pointer`}
+      >
+        <option value="">No location</option>
+        {(locations ?? []).map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.label || "Location"}
+            {l.address ? ` — ${l.address}` : ""}
+          </option>
+        ))}
+      </select>
+
+      {chosen && (
+        <div className="mt-1 rounded-lg border border-line p-2.5">
+          {chosen.note && <p className="text-sm">{chosen.note}</p>}
+          {chosen.photos?.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {chosen.photos.map((p) => (
+                <a key={p.id} href={p.url} target="_blank" rel="noreferrer">
+                  <img
+                    src={p.url}
+                    alt={p.fileName}
+                    className="h-14 w-14 rounded-md border border-line object-cover"
+                  />
+                </a>
+              ))}
+            </div>
+          )}
+          {place && (
+            <div className="mt-2 flex gap-1.5">
+              <a
+                href={directionsLink(place)}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-glass flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium"
+              >
+                <Navigation className="h-3.5 w-3.5" />
+                Directions
+              </a>
+              <a
+                href={mapsLink(place, "")}
+                target="_blank"
+                rel="noreferrer"
+                className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border border-line px-2 text-xs transition hover:border-brand/40 hover:text-brand"
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                Map
+              </a>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

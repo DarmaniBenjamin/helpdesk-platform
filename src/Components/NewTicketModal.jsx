@@ -41,6 +41,8 @@ export default function NewTicketModal({ onClose }) {
   // Customer: pick an existing one, or type in a new one
   const [customerMode, setCustomerMode] = useState("existing");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  // The chosen existing customer's saved locations, for the optional picker
+  const [locations, setLocations] = useState([]);
   const [newCustomer, setNewCustomer] = useState(blankCustomer);
   const [customerError, setCustomerError] = useState("");
   const [duplicate, setDuplicate] = useState(null); // existing customer with the same email
@@ -57,6 +59,21 @@ export default function NewTicketModal({ onClose }) {
       .then(setQuickbooks)
       .catch(() => setQuickbooks(null));
   }, []);
+  // Load the chosen customer's saved locations for the picker
+  useEffect(() => {
+    const id = customerMode === "existing" ? selectedCustomer?.id : null;
+    let live = true;
+    const load = id
+      ? api(`/locations?customerId=${id}`).then((r) => r.locations)
+      : Promise.resolve([]);
+    load
+      .then((locs) => live && setLocations(locs))
+      .catch(() => live && setLocations([]));
+    return () => {
+      live = false;
+    };
+  }, [customerMode, selectedCustomer?.id]);
+
   const customerEmail =
     customerMode === "existing" ? selectedCustomer?.email : newCustomer.email;
   const customerFirstName = (
@@ -167,6 +184,7 @@ export default function NewTicketModal({ onClose }) {
         confirm: confirm && Boolean(customer.email),
         billInQuickbooks: Boolean(quickbooks?.connected) && bill,
         assignee: form.get("assignee") || null,
+        locationId: form.get("locationId") || null,
       });
       document.activeElement?.blur();
       if (another) startAnother({ ticket, isNew }, customer);
@@ -414,6 +432,22 @@ export default function NewTicketModal({ onClose }) {
           ))}
         </select>
       </label>
+
+      {locations.length > 0 && (
+        <label className={labelClass}>
+          Location{" "}
+          <span className="font-normal text-muted">(optional)</span>
+          <select name="locationId" className={`${inputClass} cursor-pointer`}>
+            <option value="">No location</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label || "Location"}
+                {l.address ? ` — ${l.address}` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div className={labelClass}>
         Priority
