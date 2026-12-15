@@ -494,6 +494,18 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
   createdAt: createdAt(),
 });
 
+// The Uplink phone app (uplink-mobile): where to send each phone's
+// notifications. One row per phone, as an "Expo push token"; signing in
+// on a phone someone else used makes it yours.
+export const appPushTokens = pgTable("app_push_tokens", {
+  token: text("token").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  platform: text("platform").notNull().default(""), // "ios" or "android"
+  createdAt: createdAt(),
+});
+
 // ---------- Email (Integrations → Email) ----------
 
 // A mailbox the helpdesk reads new emails from (they become tickets) and
