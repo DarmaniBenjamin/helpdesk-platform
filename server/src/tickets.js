@@ -24,6 +24,7 @@ import {
   tickets,
   messages,
   customers,
+  customerLocations,
   departments,
   users,
   emailMessages,
@@ -229,6 +230,8 @@ function shapeTicket({ ticket: t, customer, reviewer }) {
     customerId: t.customerId,
     requester: publicCustomer(customer),
     assignee: t.assigneeId,
+    // Which of the customer's locations this job is at (customerLocations.js)
+    locationId: t.locationId ?? null,
     source: t.source,
     tags: t.tags,
     createdAt: ms(t.createdAt),
@@ -343,6 +346,14 @@ async function describeChange(field, value, actor, before) {
       return value
         ? "marked the ticket to bill in QuickBooks"
         : "marked the ticket as not billed in QuickBooks";
+    case "locationId": {
+      if (!value) return "cleared the ticket location";
+      const [l] = await db
+        .select({ label: customerLocations.label })
+        .from(customerLocations)
+        .where(eq(customerLocations.id, value));
+      return `set the location to ${l?.label || "a saved location"}`;
+    }
     default:
       return `updated ${field}`;
   }
@@ -459,6 +470,23 @@ ticketsRouter.get("/:id", requireAuth, async (req, res) => {
 // A new ticket. Admins create them for any customer (Add Ticket); a
 // customer sends one from the customer portal (it arrives with no
 // department and nobody assigned, for the team to sort).
+// A location id that really belongs to this customer, or null. Invalid or
+// mismatched ids are ignored rather than erroring, so a stale pick can't block
+// saving a ticket.
+async function cleanLocationId(value, customerId) {
+  if (!value) return null;
+  const [loc] = await db
+    .select({ id: customerLocations.id })
+    .from(customerLocations)
+    .where(
+      and(
+        eq(customerLocations.id, String(value)),
+        eq(customerLocations.customerId, customerId),
+      ),
+    );
+  return loc ? loc.id : null;
+}
+
 ticketsRouter.post("/", requireAuth, async (req, res) => {
   const now = new Date();
   const subject = cleanText(req.body?.subject, {
@@ -491,6 +519,8 @@ ticketsRouter.post("/", requireAuth, async (req, res) => {
       // Who it's for, if the Admin picked someone (else the assignment
       // rules decide, as before)
       assigneeId: await cleanAssignee(req.body?.assignee),
+      // Which of the customer's locations the job is at (optional)
+      locationId: await cleanLocationId(req.body?.locationId, customer.id),
       dueBy: req.body?.dueBy
         ? cleanDate(req.body.dueBy)
         : new Date(now.getTime() + SLA_HOURS[priority].resolve * HOUR),
@@ -602,6 +632,11 @@ ticketsRouter.patch("/:id", requireAuth, async (req, res) => {
       changes.departmentId = await cleanDepartment(body.department);
     if ("assignee" in body)
       changes.assigneeId = await cleanAssignee(body.assignee);
+    if ("locationId" in body)
+      changes.locationId = await cleanLocationId(
+        body.locationId,
+        ticket.customerId,
+      );
     if ("dueBy" in body) changes.dueBy = cleanDate(body.dueBy);
     // Bill it in QuickBooks: Admins only (quickbooks.js)
     if ("billInQuickbooks" in body) {

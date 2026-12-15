@@ -28,7 +28,7 @@ import {
 import { can } from "../teamRoles";
 import useData from "../../useData";
 import { isDone, isOverdue, timeAgo } from "../../data";
-import CustomerLocation from "../CustomerLocation";
+import CustomerLocations from "../CustomerLocations";
 import CustomerAlerts from "../CustomerAlerts";
 
 // A list of emails or phone numbers: the main one first, then any extras.
@@ -668,11 +668,8 @@ export default function CustomerDetail() {
             onMakeMain={makeMainPhone}
           />
 
-          {/* Where they are, for site visits (CustomerLocation.jsx) */}
-          <CustomerLocation
-            customer={customer}
-            onSave={(location) => save({ location })}
-          />
+          {/* Where they are, for site visits (CustomerLocations.jsx) */}
+          <CustomerLocations customer={customer} />
         </div>
 
         {/* Their alerts (the backup gateway), if they have any */}

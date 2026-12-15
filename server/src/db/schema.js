@@ -91,6 +91,56 @@ export const customers = pgTable("customers", {
   createdAt: createdAt(),
 });
 
+// ---------- Customer locations (site visits) ----------
+// A customer can have several places we visit — e.g. their home and their
+// business — each labelled so an agent knows which is which. The older single
+// location above stays; it's copied into here lazily the first time a
+// customer's locations are read (see customerLocations.js), never in a
+// startup migration, so this can't hold the site up.
+export const customerLocations = pgTable(
+  "customer_locations",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    // "Business", "Home", "Office", "Site", or anything the admin types
+    label: text("label").notNull().default(""),
+    address: text("address").notNull().default(""),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
+    note: text("note").notNull().default(""), // e.g. "blue gate, upstairs"
+    savedBy: text("saved_by").notNull().default(""), // who added it
+    createdAt: createdAt(),
+  },
+  (t) => [index("customer_locations_customer_idx").on(t.customerId)],
+);
+
+// 1–2 photos of a location's building, so agents recognise the right place on
+// arrival. Stored like other attachments (on Google Drive when it's on), keyed
+// by storageKey; replaceable anytime.
+export const customerLocationPhotos = pgTable(
+  "customer_location_photos",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => customerLocations.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    size: integer("size").notNull(),
+    storageKey: text("storage_key").notNull().unique(),
+    uploadedById: text("uploaded_by_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("customer_location_photos_location_idx").on(t.locationId)],
+);
+
 // ---------- People who can sign in ----------
 // Staff (owner/admin/agent) and customers with portal access
 
@@ -172,6 +222,11 @@ export const tickets = pgTable(
       .notNull()
       .references(() => customers.id),
     assigneeId: text("assignee_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    // Which of the customer's locations this job is at. Optional, no default:
+    // an admin sets it deliberately (e.g. exactly where to pick something up).
+    locationId: text("location_id").references(() => customerLocations.id, {
       onDelete: "set null",
     }),
     source: text("source").notNull().default("agent"), // email, portal, phone, agent
