@@ -13,8 +13,10 @@
 //   - Any other change to a ticket       -> see activity.js
 //
 // Each notification is saved (so the bell keeps it), sent down the live
-// connection to any open tab (live.js), and pushed to every browser the
-// person turned notifications on in ("web push").
+// connection to any open tab (live.js), pushed to every browser the
+// person turned notifications on in ("web push"), and to every phone
+// they're signed in to in the Uplink app (sent through Expo's push
+// service, see "Phone app" below).
 //
 // Web push needs a key pair ("VAPID keys"). It's made by itself the
 // first time it's needed and kept in the settings table, the private
@@ -35,6 +37,7 @@ import {
 } from "drizzle-orm";
 import { db } from "./db/index.js";
 import {
+  appPushTokens,
   notifications,
   pushSubscriptions,
   settings,
@@ -185,6 +188,88 @@ async function pushTo(userIds, rows) {
   );
 }
 
+// ---------- Phone app (uplink-mobile) ----------
+// The app signs each phone up with an "Expo push token"
+// (POST /api/push/app). Messages go to Expo's push service, which hands
+// them to Apple or Google. Nothing to set up on this server; optional:
+// EXPO_ACCESS_TOKEN in server/.env if "enhanced push security" is turned
+// on for the app at expo.dev.
+
+const EXPO_PUSH_URL =
+  process.env.EXPO_PUSH_URL || "https://exp.host/--/api/v2/push/send"; // (tests point it elsewhere)
+const EXPO_TOKEN = /^(Exponent|Expo)PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
+
+// Where a tap on the notification should go in the app
+function appTarget(row) {
+  if (row.kind === "job" || row.kind === "jobNow") return { screen: "calendar" };
+  if (row.kind === "reminder") return { screen: "reminders" };
+  if (row.ticketId) return { screen: "ticket", ticketId: row.ticketId };
+  return { screen: "home" };
+}
+
+// The messages for these notifications, one per phone
+export function appMessages(tokens, rows) {
+  const out = [];
+  for (const t of tokens) {
+    const row = rows.find((r) => r.userId === t.userId);
+    if (!row) continue;
+    out.push({
+      to: t.token,
+      title: row.title,
+      body: row.body || undefined,
+      sound: "default",
+      priority: "high",
+      channelId: row.kind === "jobNow" ? "urgent" : "default",
+      data: { kind: row.kind, notificationId: row.id, ...appTarget(row) },
+      ttl: 24 * 60 * 60, // try for up to a day if the phone is off
+    });
+  }
+  return out;
+}
+
+async function pushToApps(userIds, rows) {
+  const tokens = await db
+    .select()
+    .from(appPushTokens)
+    .where(inArray(appPushTokens.userId, userIds));
+  const messages = appMessages(tokens, rows);
+  // Expo takes up to 100 at a time
+  for (let i = 0; i < messages.length; i += 100) {
+    const batch = messages.slice(i, i + 100);
+    try {
+      const res = await fetch(EXPO_PUSH_URL, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          ...(process.env.EXPO_ACCESS_TOKEN
+            ? { Authorization: `Bearer ${process.env.EXPO_ACCESS_TOKEN}` }
+            : {}),
+        },
+        body: JSON.stringify(batch),
+        signal: AbortSignal.timeout(15000),
+      });
+      const answer = await res.json().catch(() => null);
+      if (!res.ok) {
+        console.error("Phone push failed:", res.status, answer?.errors?.[0]?.message ?? "");
+        continue;
+      }
+      // Phones where the app was removed: forget them
+      const gone = (answer?.data ?? [])
+        .map((r, n) =>
+          r?.status === "error" && r?.details?.error === "DeviceNotRegistered"
+            ? batch[n].to
+            : null,
+        )
+        .filter(Boolean);
+      if (gone.length)
+        await db.delete(appPushTokens).where(inArray(appPushTokens.token, gone));
+    } catch (err) {
+      console.error("Phone push failed:", err.message);
+    }
+  }
+}
+
 // Gives a notification to these people. Anyone who isn't active staff
 // (customers, people still invited, removed people) is skipped.
 export async function notify(userIds, { kind, title, body = "", ticketId }) {
@@ -219,10 +304,12 @@ export async function notify(userIds, { kind, title, body = "", ticketId }) {
   for (const row of rows) {
     sendToUser(row.userId, "notification", publicNotification(row));
   }
-  await pushTo(
-    rows.map((r) => r.userId),
-    rows,
-  );
+  const ids = rows.map((r) => r.userId);
+  // Browsers and phones at the same time; one failing doesn't stop the other
+  await Promise.all([
+    pushTo(ids, rows).catch((err) => console.error("Push failed:", err.message)),
+    pushToApps(ids, rows).catch((err) => console.error("Phone push failed:", err.message)),
+  ]);
 }
 
 // Runs a notification without holding up the request that caused it.
@@ -496,6 +583,38 @@ pushRouter.post("/unsubscribe", requireRole(...STAFF), async (req, res) => {
       and(
         eq(pushSubscriptions.endpoint, String(req.body?.endpoint ?? "")),
         eq(pushSubscriptions.userId, req.user.id),
+      ),
+    );
+  res.json({ ok: true });
+});
+
+// ---------- The phone app ----------
+
+// This phone allowed notifications: remember its token. If someone else
+// signed in on this phone before, it's now yours.
+pushRouter.post("/app", requireRole(...STAFF), async (req, res) => {
+  const token = String(req.body?.token ?? "");
+  const platform = String(req.body?.platform ?? "").slice(0, 20);
+  if (!EXPO_TOKEN.test(token))
+    throw new BadInput("That notification sign-up isn't valid.");
+  await db
+    .insert(appPushTokens)
+    .values({ token, userId: req.user.id, platform })
+    .onConflictDoUpdate({
+      target: appPushTokens.token,
+      set: { userId: req.user.id, platform },
+    });
+  res.json({ ok: true });
+});
+
+// Signing out on the phone: stop sending to it
+pushRouter.post("/app/remove", requireRole(...STAFF), async (req, res) => {
+  await db
+    .delete(appPushTokens)
+    .where(
+      and(
+        eq(appPushTokens.token, String(req.body?.token ?? "")),
+        eq(appPushTokens.userId, req.user.id),
       ),
     );
   res.json({ ok: true });

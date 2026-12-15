@@ -183,6 +183,13 @@
       "when": 1797285719713,
       "tag": "0025_user_totp",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797356124122,
+      "tag": "0026_app_push_tokens",
+      "breakpoints": true
     }
   ]
 }
