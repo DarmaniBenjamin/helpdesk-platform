@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 import { DataContext } from "./useData";
 import { api, setTabId } from "./api";
 import { pausePush, resumePush } from "./push";
+import { emitLiveEvent } from "./Components/liveEvents";
 import { SLA_HOURS, syncDirectory } from "./data";
 
 // ---------- Everything comes from the backend ----------
@@ -251,6 +252,16 @@ export default function DataProvider({ children }) {
 
     source.addEventListener("presence", (e) => {
       setPresence(JSON.parse(e.data));
+    });
+
+    // The Sign-in & Activity page listens for these (via liveEvents.js) so new
+    // sign-ins and page visits show without a refresh. The server only sends
+    // them to Admins, so there's nothing to gate here.
+    source.addEventListener("signin-log", (e) => {
+      emitLiveEvent("signin-log", JSON.parse(e.data));
+    });
+    source.addEventListener("activity-log", (e) => {
+      emitLiveEvent("activity-log", JSON.parse(e.data));
     });
 
     source.addEventListener("notification", (e) => {

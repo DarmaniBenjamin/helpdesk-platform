@@ -22,6 +22,7 @@ import { db } from "./db/index.js";
 import { signinLog } from "./db/schema.js";
 import { requireRole } from "./auth.js";
 import { ADMINS } from "./permissions.js";
+import { sendToAdmins } from "./live.js";
 
 // ---------- The client's IP address ----------
 
@@ -125,18 +126,28 @@ export function logSignin({ req, user = null, email = "", event, reason = "" }) 
       const ip = clientIp(req);
       const userAgent = String(req?.headers?.["user-agent"] ?? "").slice(0, 400);
       const place = await lookupPlace(ip);
-      await db.insert(signinLog).values({
-        userId: user?.id ?? null,
-        email: String(user?.email ?? email ?? "").slice(0, 320),
-        name: String(user?.name ?? "").slice(0, 200),
-        event,
-        reason,
-        ip,
-        country: place.country,
-        region: place.region,
-        city: place.city,
-        userAgent,
-      });
+      const [row] = await db
+        .insert(signinLog)
+        .values({
+          userId: user?.id ?? null,
+          email: String(user?.email ?? email ?? "").slice(0, 320),
+          name: String(user?.name ?? "").slice(0, 200),
+          event,
+          reason,
+          ip,
+          country: place.country,
+          region: place.region,
+          city: place.city,
+          userAgent,
+        })
+        .returning();
+      // Push it to any Admin with the Sign-in & Activity page open, so it shows
+      // without a refresh. Guarded so a broadcast hiccup can't matter.
+      try {
+        sendToAdmins("signin-log", shape(row));
+      } catch {
+        /* the row is saved regardless */
+      }
       await maybePrune();
     } catch (err) {
       // Logging a sign-in must never affect signing in: swallow everything.

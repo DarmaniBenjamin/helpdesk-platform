@@ -17,6 +17,7 @@ import { activityLog } from "./db/schema.js";
 import { clientIp } from "./signinLog.js";
 import { requireRole } from "./auth.js";
 import { ADMINS } from "./permissions.js";
+import { sendToAdmins } from "./live.js";
 
 // Page visits are far more frequent than sign-ins, so they're kept for a
 // shorter time. Pruned opportunistically (about 1 write in 50), so there's no
@@ -37,12 +38,21 @@ export function logPageView({ req, user, path }) {
     try {
       const page = String(path ?? "").trim();
       if (!page) return; // nothing to record for an empty page
-      await db.insert(activityLog).values({
-        userId: user?.id ?? null,
-        name: String(user?.name ?? "").slice(0, 200),
-        path: page.slice(0, 200),
-        ip: clientIp(req),
-      });
+      const [row] = await db
+        .insert(activityLog)
+        .values({
+          userId: user?.id ?? null,
+          name: String(user?.name ?? "").slice(0, 200),
+          path: page.slice(0, 200),
+          ip: clientIp(req),
+        })
+        .returning();
+      // Push it to any Admin with the Sign-in & Activity page open.
+      try {
+        sendToAdmins("activity-log", shape(row));
+      } catch {
+        /* the row is saved regardless */
+      }
       await maybePrune();
     } catch (err) {
       // Logging must never affect browsing: swallow everything.

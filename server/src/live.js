@@ -35,6 +35,16 @@ export function sendToUser(userId, event, data) {
   }
 }
 
+// Sends something to every open tab of every Admin / Super Admin. Used to push
+// new sign-in and page-activity rows to the Sign-in & Activity page live. Only
+// admins, because that data is admins-only — it must never go down an agent's
+// or customer's connection. (A maintenance user reads as "owner", see auth.js.)
+export function sendToAdmins(event, data) {
+  for (const c of connections.values()) {
+    if (c.role === "owner" || c.role === "admin") send(c.res, event, data);
+  }
+}
+
 // Tells every open tab that something changed. Staff hear about
 // everything. A customer only hears about their own tickets (the
 // change says whose ticket it is: customerId), and about a restore.
@@ -122,6 +132,7 @@ liveRouter.get("/", requireAuth, (req, res) => {
   connections.set(id, {
     userId: req.user.id,
     staff,
+    role: req.user.role, // for sendToAdmins (sign-in & activity log live updates)
     customerId: req.user.customerId ?? null,
     res,
     path: null,

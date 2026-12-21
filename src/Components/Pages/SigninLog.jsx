@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ShieldAlert,
   Search,
@@ -13,6 +13,7 @@ import {
 import Droplets from "../Droplets";
 import { api } from "../../api";
 import { getPageTitle } from "../navLinks";
+import { onLiveEvent } from "../liveEvents";
 
 // The Sign-in & Activity log (server/src/signinLog.js and activityLog.js):
 // the security trail for the helpdesk, in two tabs —
@@ -81,17 +82,44 @@ function device(ua) {
   return browser || os || "";
 }
 
+// Does a brand-new live row belong in the current view? (A new row is always
+// "now", so the time filter never excludes it — only the event and search do.)
+function matchesSignin(row, { q, event }) {
+  if (event && row.event !== event) return false;
+  if (!q.trim()) return true;
+  const n = q.trim().toLowerCase();
+  return [row.email, row.name, row.ip, row.city, row.country].some((v) =>
+    (v || "").toLowerCase().includes(n),
+  );
+}
+function matchesActivity(row, { q }) {
+  if (!q.trim()) return true;
+  const n = q.trim().toLowerCase();
+  return [row.name, row.path, row.ip].some((v) =>
+    (v || "").toLowerCase().includes(n),
+  );
+}
+
 // ---------- The data: shared loader for both tabs ----------
 //
-// Loads the first page whenever a filter changes (search is debounced) and can
-// load more. setState only ever runs in .then/.catch, never synchronously in
-// the effect body.
-function useLogFeed(base, { q, event, days }) {
+// Loads the first page whenever a filter changes (search is debounced), can
+// load more, and prepends new rows the server pushes down the live connection
+// (liveEvents.js) so the view updates without a refresh. setState only ever
+// runs in .then/.catch or an event callback, never synchronously in an effect.
+function useLogFeed(base, filters, liveEvent, matches) {
+  const { q, event, days } = filters;
   const [entries, setEntries] = useState(null);
   const [error, setError] = useState("");
   const [hasMore, setHasMore] = useState(false);
   const [nextBefore, setNextBefore] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  // The live subscription reads the latest filters without resubscribing on
+  // every keystroke. Kept current in an effect (a ref isn't written in render).
+  const filtersRef = useRef(filters);
+  useEffect(() => {
+    filtersRef.current = filters;
+  });
 
   function buildParams() {
     const p = new URLSearchParams();
@@ -126,6 +154,21 @@ function useLogFeed(base, { q, event, days }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, q, event, days]);
+
+  // New rows pushed from the server: prepend them if they fit the current view
+  // (and aren't already shown). While the first page is still loading, skip —
+  // that fetch will include them.
+  useEffect(() => {
+    return onLiveEvent(liveEvent, (row) => {
+      if (!matches(row, filtersRef.current)) return;
+      setEntries((list) => {
+        if (!list) return list;
+        if (list.some((r) => r.id === row.id)) return list;
+        return [row, ...list];
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveEvent]);
 
   function loadMore() {
     setLoadingMore(true);
@@ -274,7 +317,7 @@ function SigninsTab() {
   const [q, setQ] = useState("");
   const [event, setEvent] = useState("");
   const [days, setDays] = useState("");
-  const feed = useLogFeed("/signin-log", { q, event, days });
+  const feed = useLogFeed("/signin-log", { q, event, days }, "signin-log", matchesSignin);
 
   return (
     <div className="flex flex-col gap-4">
@@ -345,7 +388,7 @@ function ActivityEntry({ row }) {
 function ActivityTab() {
   const [q, setQ] = useState("");
   const [days, setDays] = useState("");
-  const feed = useLogFeed("/activity-log", { q, event: "", days });
+  const feed = useLogFeed("/activity-log", { q, event: "", days }, "activity-log", matchesActivity);
 
   return (
     <div className="flex flex-col gap-4">
