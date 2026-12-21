@@ -111,6 +111,11 @@ export const PERMISSIONS = [
     label: "Maintenance: errors and bug reports",
     roles: ADMINS_UP,
   },
+  {
+    key: "securityLog",
+    label: "See the sign-in log (who signed in, when, from where)",
+    roles: ADMINS_UP,
+  },
   { key: "admins", label: "Make, change or remove Admins", roles: SUPER_ADMIN },
   {
     key: "settings",

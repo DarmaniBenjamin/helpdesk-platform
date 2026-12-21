@@ -19,6 +19,7 @@ import { users, sessions, userDepartments } from "./db/schema.js";
 import { sign } from "./secrets.js";
 import { unseal } from "./secrets.js";
 import { verifyTotp, hashRecoveryCode } from "./totp.js";
+import { logSignin } from "./signinLog.js";
 
 const SESSION_COOKIE = "helpdesk_session";
 const SESSION_DAYS = 30;
@@ -299,6 +300,16 @@ authRouter.post("/login", async (req, res) => {
   if (!user || !user.passwordHash || !matches) {
     recordFailure(key);
     recordFailure(place);
+    // For the security log: record the attempt and the address it was tried
+    // on (linked to the account when it's a real one, so a targeted account
+    // is easy to spot). Not awaited — see signinLog.js.
+    logSignin({
+      req,
+      user: user ?? null,
+      email,
+      event: "failed",
+      reason: "wrong password",
+    });
     // The same message either way, so nobody can find out which emails
     // have accounts
     return res
@@ -322,7 +333,7 @@ authRouter.post("/login", async (req, res) => {
     });
   }
 
-  await finishLogin(res, user, req.body?.app === true);
+  await finishLogin(req, res, user, { app: req.body?.app === true });
 });
 
 // The second step: a 2FA code (or a recovery code) for the pending sign-in.
@@ -349,18 +360,23 @@ authRouter.post("/login/2fa", async (req, res) => {
   if (!(await checkSecondFactor(user, req.body?.code))) {
     recordFailure(key);
     recordFailure(place);
+    logSignin({ req, user, event: "failed", reason: "wrong code" });
     return res.status(401).json({ error: "That code isn't right." });
   }
   attempts.delete(key);
 
   if (req.body?.trustDevice === true) setTrustCookie(res, user.id);
-  await finishLogin(res, user, req.body?.app === true);
+  await finishLogin(req, res, user, {
+    app: req.body?.app === true,
+    twoFactor: true,
+  });
 });
 
 // Starts the session and returns the person — shared by both login steps.
 // `app` true: also return the session token in the body, for a native app to
 // keep and send as a Bearer header (the web ignores it and uses the cookie).
-async function finishLogin(res, user, app = false) {
+// `twoFactor` true when a 2FA code was the second step (just for the log).
+async function finishLogin(req, res, user, { app = false, twoFactor = false } = {}) {
   await db
     .delete(sessions)
     .where(
@@ -372,6 +388,13 @@ async function finishLogin(res, user, app = false) {
     .update(users)
     .set({ lastActiveAt: now })
     .where(eq(users.id, user.id));
+  // Record the sign-in for the security log. Not awaited — see signinLog.js.
+  logSignin({
+    req,
+    user,
+    event: "success",
+    reason: twoFactor ? "with 2FA" : "password",
+  });
   res.json({
     user: await publicUser({ ...user, lastActiveAt: now }),
     ...(app ? { token } : {}),
@@ -399,6 +422,8 @@ authRouter.post("/logout", async (req, res) => {
   if (req.sessionHash) {
     await db.delete(sessions).where(eq(sessions.tokenHash, req.sessionHash));
   }
+  // Record the sign-out when we know who it was. Not awaited — see signinLog.js.
+  if (req.user) logSignin({ req, user: req.user, event: "logout", reason: "" });
   res.clearCookie(SESSION_COOKIE, { path: "/" });
   res.json({ ok: true });
 });

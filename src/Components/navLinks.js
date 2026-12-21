@@ -17,6 +17,7 @@ import {
   BellRing,
   Receipt,
   Trash2,
+  ShieldAlert,
 } from "lucide-react";
 import { can } from "./teamRoles";
 
@@ -82,6 +83,12 @@ export const moreLinks = [
     path: "/maintenance",
     icon: Wrench,
     permission: "maintenance",
+  },
+  {
+    label: "Sign-in Log",
+    path: "/signin-log",
+    icon: ShieldAlert,
+    permission: "securityLog",
   },
   {
     label: "Report and Statistics",

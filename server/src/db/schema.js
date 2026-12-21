@@ -954,3 +954,45 @@ export const tokens = pgTable("tokens", {
   expiresAt: time("expires_at").notNull(),
   createdAt: createdAt(),
 });
+
+// ---------- Sign-in log (security audit) ----------
+//
+// Every sign-in event — a successful sign-in, a wrong password or code, a
+// sign-out — with where it came from (IP address and, looked up from it, the
+// country/region/city) and the device (user agent). Admins and the Super
+// Admin read it on the Sign-in Log page. Writing a row is best-effort and
+// never blocks or breaks signing in (see server/src/signinLog.js).
+//
+// userId is set null if that user is later removed, so the record survives;
+// email and name are snapshots taken at the time, so a row stays readable on
+// its own (and a failed attempt on an address with no account still shows the
+// address that was tried).
+export const signinLog = pgTable(
+  "signin_log",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    email: text("email").notNull().default(""),
+    name: text("name").notNull().default(""),
+    // "success", "failed" or "logout" (plain text, not an enum, so new kinds
+    // never need a migration)
+    event: text("event").notNull(),
+    // Why, in a few words: "ok", "with 2FA", "wrong password", "wrong code"…
+    reason: text("reason").notNull().default(""),
+    ip: text("ip").notNull().default(""),
+    country: text("country").notNull().default(""),
+    region: text("region").notNull().default(""), // state / province
+    city: text("city").notNull().default(""),
+    userAgent: text("user_agent").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("signin_log_created_idx").on(t.createdAt),
+    index("signin_log_user_idx").on(t.userId),
+    index("signin_log_event_idx").on(t.event),
+  ],
+);

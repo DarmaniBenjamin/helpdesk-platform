@@ -43,6 +43,7 @@ const PortalTicket = lazy(() => import("./Components/Portal/PortalTicket"));
 const Integrations = lazy(() => import("./Components/Pages/Integrations"));
 const ComingSoon = lazy(() => import("./Components/Pages/ComingSoon"));
 const Maintenance = lazy(() => import("./Components/Pages/Maintenance"));
+const SigninLog = lazy(() => import("./Components/Pages/SigninLog"));
 const Alerts = lazy(() => import("./Components/Pages/Alerts"));
 const Reminders = lazy(() => import("./Components/Pages/Reminders"));
 const DeletedTickets = lazy(() => import("./Components/Pages/DeletedTickets"));
@@ -102,6 +103,7 @@ export default function App() {
             />
             <Route path="/reports" element={<Reports />} />
             <Route path="/maintenance" element={<Maintenance />} />
+            <Route path="/signin-log" element={<SigninLog />} />
             <Route path="/alerts" element={<Alerts />} />
             <Route path="/reminders" element={<Reminders />} />
             <Route
