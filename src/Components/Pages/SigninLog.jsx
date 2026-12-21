@@ -246,6 +246,16 @@ function Feedback({ entries, error, emptyText }) {
   return null;
 }
 
+// The list sits in its own fixed-height, scrollable pane so the tabs and
+// filters above it stay put — you scroll the list, not the whole page.
+function LogList({ children }) {
+  return (
+    <div className="max-h-[62vh] divide-y divide-line overflow-y-auto rounded-xl border border-line bg-white">
+      {children}
+    </div>
+  );
+}
+
 function LoadMore({ hasMore, loadMore, loadingMore }) {
   if (!hasMore) return null;
   return (
@@ -270,45 +280,31 @@ function SigninEntry({ row }) {
   const dev = device(row.userAgent);
   const loc = place(row);
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-start gap-3">
-        <span
-          className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${e.badge}`}
-        >
-          <Icon className="h-3.5 w-3.5" />
-          {e.label}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate font-medium">
-            {row.name || row.email || "Unknown"}
-          </p>
-          <p className="truncate text-sm text-muted">
-            {row.name && row.email ? row.email : null}
-            {row.reason ? (
-              <>
-                {row.name && row.email ? " · " : null}
-                {row.reason}
-              </>
-            ) : null}
-          </p>
-        </div>
-      </div>
-      <div className="flex shrink-0 flex-col gap-0.5 text-sm sm:items-end">
-        <span className="flex items-center gap-1 text-muted">
-          <MapPin className="h-3.5 w-3.5 shrink-0" />
-          {loc || "Location unknown"}
-          {row.ip ? <span className="text-muted/70"> · {row.ip}</span> : null}
-        </span>
-        <span className="flex items-center gap-2 text-muted">
-          {dev ? (
-            <span className="flex items-center gap-1">
-              <Monitor className="h-3.5 w-3.5 shrink-0" />
-              {dev}
-            </span>
-          ) : null}
-          <span className="whitespace-nowrap">{when(row.at)}</span>
-        </span>
-      </div>
+    <div className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-black/[0.02]">
+      <span
+        className={`inline-flex w-[104px] shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${e.badge}`}
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0" />
+        {e.label}
+      </span>
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-medium">{row.name || row.email || "Unknown"}</span>
+        {row.reason ? <span className="text-muted"> · {row.reason}</span> : null}
+      </span>
+      <span className="hidden w-44 shrink-0 items-center gap-1 truncate text-muted md:flex">
+        <MapPin className="h-3.5 w-3.5 shrink-0" />
+        {loc || "—"}
+      </span>
+      <span className="hidden w-28 shrink-0 truncate text-muted sm:block">
+        {row.ip || "—"}
+      </span>
+      <span className="hidden w-32 shrink-0 items-center gap-1 truncate text-muted lg:flex">
+        {dev ? <Monitor className="h-3.5 w-3.5 shrink-0" /> : null}
+        {dev || "—"}
+      </span>
+      <span className="w-28 shrink-0 whitespace-nowrap text-right text-xs text-muted">
+        {when(row.at)}
+      </span>
     </div>
   );
 }
@@ -346,11 +342,11 @@ function SigninsTab() {
         emptyText="No sign-in activity matches these filters yet."
       />
       {feed.entries && feed.entries.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <LogList>
           {feed.entries.map((row) => (
             <SigninEntry key={row.id} row={row} />
           ))}
-        </div>
+        </LogList>
       )}
       <LoadMore {...feed} />
     </div>
@@ -361,26 +357,20 @@ function SigninsTab() {
 
 function ActivityEntry({ row }) {
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-200">
-          <FileText className="h-3.5 w-3.5" />
-          {getPageTitle(row.path)}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate font-medium">{row.name || "Unknown"}</p>
-          <p className="truncate text-sm text-muted">{row.path}</p>
-        </div>
-      </div>
-      <div className="flex shrink-0 flex-col gap-0.5 text-sm sm:items-end">
-        {row.ip ? (
-          <span className="flex items-center gap-1 text-muted">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            {row.ip}
-          </span>
-        ) : null}
-        <span className="whitespace-nowrap text-muted">{when(row.at)}</span>
-      </div>
+    <div className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-black/[0.02]">
+      <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-200">
+        <FileText className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{getPageTitle(row.path)}</span>
+      </span>
+      <span className="min-w-0 flex-1 truncate font-medium">
+        {row.name || "Unknown"}
+      </span>
+      <span className="hidden w-28 shrink-0 truncate text-muted sm:block">
+        {row.ip || "—"}
+      </span>
+      <span className="w-28 shrink-0 whitespace-nowrap text-right text-xs text-muted">
+        {when(row.at)}
+      </span>
     </div>
   );
 }
@@ -407,11 +397,11 @@ function ActivityTab() {
         emptyText="No page activity matches these filters yet."
       />
       {feed.entries && feed.entries.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <LogList>
           {feed.entries.map((row) => (
             <ActivityEntry key={row.id} row={row} />
           ))}
-        </div>
+        </LogList>
       )}
       <LoadMore {...feed} />
     </div>
