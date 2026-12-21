@@ -14,6 +14,8 @@ import Droplets from "../Droplets";
 import { api } from "../../api";
 import { getPageTitle } from "../navLinks";
 import { onLiveEvent } from "../liveEvents";
+import Pagination from "../Pagination";
+import { PAGE_SIZES } from "../paging";
 
 // The Sign-in & Activity log (server/src/signinLog.js and activityLog.js):
 // the security trail for the helpdesk, in two tabs —
@@ -21,8 +23,8 @@ import { onLiveEvent } from "../liveEvents";
 //                  with the IP, the place looked up from it, and the device.
 //   Page activity: where staff go while signed in (one row per page they move
 //                  to), with the IP.
-// Admins and the Super Admin only. It's here so that if an account is ever
-// broken into, there's a who / when / where / IP to investigate from.
+// Admins and the Super Admin only. New rows stream in live, and the list is
+// split into pages (Prev / Next) like the Customers and Inbox pages.
 
 const EVENTS = {
   success: {
@@ -82,8 +84,9 @@ function device(ua) {
   return browser || os || "";
 }
 
-// Does a brand-new live row belong in the current view? (A new row is always
-// "now", so the time filter never excludes it — only the event and search do.)
+// Would a brand-new live row show in the current view? (A new row is always
+// "now", so the time filter never excludes it — only event and search do.)
+// Used only to decide whether a live event is worth refreshing page 1 for.
 function matchesSignin(row, { q, event }) {
   if (event && row.event !== event) return false;
   if (!q.trim()) return true;
@@ -102,36 +105,55 @@ function matchesActivity(row, { q }) {
 
 // ---------- The data: shared loader for both tabs ----------
 //
-// Loads the first page whenever a filter changes (search is debounced), can
-// load more, and prepends new rows the server pushes down the live connection
-// (liveEvents.js) so the view updates without a refresh. setState only ever
-// runs in .then/.catch or an event callback, never synchronously in an effect.
-function useLogFeed(base, filters, liveEvent, matches) {
+// Loads one page whenever the page, page size or a filter changes (search is
+// debounced). When a matching new row streams in on the live connection and
+// we're on page 1, it refreshes that page (throttled) so the newest shows
+// without a manual refresh. setState only ever runs in .then/.catch or an
+// event callback, never synchronously in an effect body.
+function useLogFeed(base, filters, liveEvent, matches, name) {
   const { q, event, days } = filters;
   const [entries, setEntries] = useState(null);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
-  const [hasMore, setHasMore] = useState(false);
-  const [nextBefore, setNextBefore] = useState(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(() => {
+    try {
+      const s = Number(localStorage.getItem(`page-size:${name}`));
+      return PAGE_SIZES.includes(s) ? s : PAGE_SIZES[0];
+    } catch {
+      return PAGE_SIZES[0];
+    }
+  });
+  const [nonce, setNonce] = useState(0); // bumped to force a reload (live)
 
-  // The live subscription reads the latest filters without resubscribing on
-  // every keystroke. Kept current in an effect (a ref isn't written in render).
+  // The live subscription reads the latest filters and page without
+  // resubscribing. Kept current in an effect (refs aren't written in render).
   const filtersRef = useRef(filters);
+  const pageRef = useRef(page);
+  const lastReload = useRef(0);
   useEffect(() => {
     filtersRef.current = filters;
+    pageRef.current = page;
   });
 
-  function buildParams() {
-    const p = new URLSearchParams();
-    if (event) p.set("event", event);
-    if (days) p.set("days", days);
-    if (q.trim()) p.set("q", q.trim());
-    return p;
+  function setPageSize(size) {
+    setPageSizeState(size);
+    try {
+      localStorage.setItem(`page-size:${name}`, String(size));
+    } catch {
+      // private browsing: it just isn't remembered
+    }
+    setPage(1);
   }
 
   useEffect(() => {
     let on = true;
-    const params = buildParams();
+    const params = new URLSearchParams();
+    if (event) params.set("event", event);
+    if (days) params.set("days", days);
+    if (q.trim()) params.set("q", q.trim());
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
     const timer = setTimeout(
       () => {
         if (!on) return;
@@ -141,8 +163,7 @@ function useLogFeed(base, filters, liveEvent, matches) {
           .then((d) => {
             if (!on) return;
             setEntries(d.entries);
-            setHasMore(d.hasMore);
-            setNextBefore(d.nextBefore);
+            setTotal(d.total);
           })
           .catch((err) => on && setError(err.message));
       },
@@ -152,39 +173,21 @@ function useLogFeed(base, filters, liveEvent, matches) {
       on = false;
       clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, q, event, days]);
+  }, [base, q, event, days, page, pageSize, nonce]);
 
-  // New rows pushed from the server: prepend them if they fit the current view
-  // (and aren't already shown). While the first page is still loading, skip —
-  // that fetch will include them.
   useEffect(() => {
     return onLiveEvent(liveEvent, (row) => {
+      if (pageRef.current !== 1) return; // leave later pages steady
       if (!matches(row, filtersRef.current)) return;
-      setEntries((list) => {
-        if (!list) return list;
-        if (list.some((r) => r.id === row.id)) return list;
-        return [row, ...list];
-      });
+      const now = Date.now();
+      if (now - lastReload.current < 1500) return; // throttle bursts
+      lastReload.current = now;
+      setNonce((x) => x + 1);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveEvent]);
 
-  function loadMore() {
-    setLoadingMore(true);
-    const params = buildParams();
-    if (nextBefore) params.set("before", String(nextBefore));
-    api(`${base}?${params.toString()}`)
-      .then((d) => {
-        setEntries((list) => [...(list ?? []), ...d.entries]);
-        setHasMore(d.hasMore);
-        setNextBefore(d.nextBefore);
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoadingMore(false));
-  }
-
-  return { entries, error, hasMore, loadMore, loadingMore };
+  return { entries, total, error, page, pageSize, setPage, setPageSize };
 }
 
 // ---------- Small shared pieces ----------
@@ -246,32 +249,6 @@ function Feedback({ entries, error, emptyText }) {
   return null;
 }
 
-// The list sits in its own fixed-height, scrollable pane so the tabs and
-// filters above it stay put — you scroll the list, not the whole page.
-function LogList({ children }) {
-  return (
-    <div className="max-h-[62vh] divide-y divide-line overflow-y-auto rounded-xl border border-line bg-white">
-      {children}
-    </div>
-  );
-}
-
-function LoadMore({ hasMore, loadMore, loadingMore }) {
-  if (!hasMore) return null;
-  return (
-    <div className="flex justify-center">
-      <button
-        type="button"
-        onClick={loadMore}
-        disabled={loadingMore}
-        className="rounded-lg border border-line px-4 py-2 text-sm font-medium text-brand transition hover:bg-brand/5 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {loadingMore ? "Loading…" : "Load more"}
-      </button>
-    </div>
-  );
-}
-
 // ---------- Tab 1: sign-ins ----------
 
 function SigninEntry({ row }) {
@@ -280,31 +257,45 @@ function SigninEntry({ row }) {
   const dev = device(row.userAgent);
   const loc = place(row);
   return (
-    <div className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-black/[0.02]">
-      <span
-        className={`inline-flex w-[104px] shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${e.badge}`}
-      >
-        <Icon className="h-3.5 w-3.5 shrink-0" />
-        {e.label}
-      </span>
-      <span className="min-w-0 flex-1 truncate">
-        <span className="font-medium">{row.name || row.email || "Unknown"}</span>
-        {row.reason ? <span className="text-muted"> · {row.reason}</span> : null}
-      </span>
-      <span className="hidden w-44 shrink-0 items-center gap-1 truncate text-muted md:flex">
-        <MapPin className="h-3.5 w-3.5 shrink-0" />
-        {loc || "—"}
-      </span>
-      <span className="hidden w-28 shrink-0 truncate text-muted sm:block">
-        {row.ip || "—"}
-      </span>
-      <span className="hidden w-32 shrink-0 items-center gap-1 truncate text-muted lg:flex">
-        {dev ? <Monitor className="h-3.5 w-3.5 shrink-0" /> : null}
-        {dev || "—"}
-      </span>
-      <span className="w-28 shrink-0 whitespace-nowrap text-right text-xs text-muted">
-        {when(row.at)}
-      </span>
+    <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        <span
+          className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${e.badge}`}
+        >
+          <Icon className="h-3.5 w-3.5" />
+          {e.label}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-medium">
+            {row.name || row.email || "Unknown"}
+          </p>
+          <p className="truncate text-sm text-muted">
+            {row.name && row.email ? row.email : null}
+            {row.reason ? (
+              <>
+                {row.name && row.email ? " · " : null}
+                {row.reason}
+              </>
+            ) : null}
+          </p>
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-col gap-0.5 text-sm sm:items-end">
+        <span className="flex items-center gap-1 text-muted">
+          <MapPin className="h-3.5 w-3.5 shrink-0" />
+          {loc || "Location unknown"}
+          {row.ip ? <span className="text-muted/70"> · {row.ip}</span> : null}
+        </span>
+        <span className="flex items-center gap-2 text-muted">
+          {dev ? (
+            <span className="flex items-center gap-1">
+              <Monitor className="h-3.5 w-3.5 shrink-0" />
+              {dev}
+            </span>
+          ) : null}
+          <span className="whitespace-nowrap">{when(row.at)}</span>
+        </span>
+      </div>
     </div>
   );
 }
@@ -313,19 +304,31 @@ function SigninsTab() {
   const [q, setQ] = useState("");
   const [event, setEvent] = useState("");
   const [days, setDays] = useState("");
-  const feed = useLogFeed("/signin-log", { q, event, days }, "signin-log", matchesSignin);
+  const feed = useLogFeed(
+    "/signin-log",
+    { q, event, days },
+    "signin-log",
+    matchesSignin,
+    "signin-log",
+  );
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchBox
           value={q}
-          onChange={setQ}
+          onChange={(v) => {
+            setQ(v);
+            feed.setPage(1);
+          }}
           placeholder="Search by name, email, IP or place…"
         />
         <select
           value={event}
-          onChange={(e) => setEvent(e.target.value)}
+          onChange={(e) => {
+            setEvent(e.target.value);
+            feed.setPage(1);
+          }}
           className="rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-brand"
         >
           <option value="">All events</option>
@@ -333,7 +336,13 @@ function SigninsTab() {
           <option value="failed">Failed attempts</option>
           <option value="logout">Signed out</option>
         </select>
-        <DaysSelect value={days} onChange={setDays} />
+        <DaysSelect
+          value={days}
+          onChange={(v) => {
+            setDays(v);
+            feed.setPage(1);
+          }}
+        />
       </div>
 
       <Feedback
@@ -342,13 +351,22 @@ function SigninsTab() {
         emptyText="No sign-in activity matches these filters yet."
       />
       {feed.entries && feed.entries.length > 0 && (
-        <LogList>
-          {feed.entries.map((row) => (
-            <SigninEntry key={row.id} row={row} />
-          ))}
-        </LogList>
+        <>
+          <div className="flex flex-col gap-2">
+            {feed.entries.map((row) => (
+              <SigninEntry key={row.id} row={row} />
+            ))}
+          </div>
+          <Pagination
+            page={feed.page}
+            pageSize={feed.pageSize}
+            total={feed.total}
+            onPage={feed.setPage}
+            onPageSize={feed.setPageSize}
+            what="sign-ins"
+          />
+        </>
       )}
-      <LoadMore {...feed} />
     </div>
   );
 }
@@ -357,20 +375,26 @@ function SigninsTab() {
 
 function ActivityEntry({ row }) {
   return (
-    <div className="flex items-center gap-3 px-3 py-2 text-sm hover:bg-black/[0.02]">
-      <span className="inline-flex max-w-[45%] shrink-0 items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-200">
-        <FileText className="h-3.5 w-3.5 shrink-0" />
-        <span className="truncate">{getPageTitle(row.path)}</span>
-      </span>
-      <span className="min-w-0 flex-1 truncate font-medium">
-        {row.name || "Unknown"}
-      </span>
-      <span className="hidden w-28 shrink-0 truncate text-muted sm:block">
-        {row.ip || "—"}
-      </span>
-      <span className="w-28 shrink-0 whitespace-nowrap text-right text-xs text-muted">
-        {when(row.at)}
-      </span>
+    <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-200">
+          <FileText className="h-3.5 w-3.5" />
+          {getPageTitle(row.path)}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-medium">{row.name || "Unknown"}</p>
+          <p className="truncate text-sm text-muted">{row.path}</p>
+        </div>
+      </div>
+      <div className="flex shrink-0 flex-col gap-0.5 text-sm sm:items-end">
+        {row.ip ? (
+          <span className="flex items-center gap-1 text-muted">
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            {row.ip}
+          </span>
+        ) : null}
+        <span className="whitespace-nowrap text-muted">{when(row.at)}</span>
+      </div>
     </div>
   );
 }
@@ -378,17 +402,32 @@ function ActivityEntry({ row }) {
 function ActivityTab() {
   const [q, setQ] = useState("");
   const [days, setDays] = useState("");
-  const feed = useLogFeed("/activity-log", { q, event: "", days }, "activity-log", matchesActivity);
+  const feed = useLogFeed(
+    "/activity-log",
+    { q, event: "", days },
+    "activity-log",
+    matchesActivity,
+    "activity-log",
+  );
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchBox
           value={q}
-          onChange={setQ}
+          onChange={(v) => {
+            setQ(v);
+            feed.setPage(1);
+          }}
           placeholder="Search by name, page or IP…"
         />
-        <DaysSelect value={days} onChange={setDays} />
+        <DaysSelect
+          value={days}
+          onChange={(v) => {
+            setDays(v);
+            feed.setPage(1);
+          }}
+        />
       </div>
 
       <Feedback
@@ -397,13 +436,22 @@ function ActivityTab() {
         emptyText="No page activity matches these filters yet."
       />
       {feed.entries && feed.entries.length > 0 && (
-        <LogList>
-          {feed.entries.map((row) => (
-            <ActivityEntry key={row.id} row={row} />
-          ))}
-        </LogList>
+        <>
+          <div className="flex flex-col gap-2">
+            {feed.entries.map((row) => (
+              <ActivityEntry key={row.id} row={row} />
+            ))}
+          </div>
+          <Pagination
+            page={feed.page}
+            pageSize={feed.pageSize}
+            total={feed.total}
+            onPage={feed.setPage}
+            onPageSize={feed.setPageSize}
+            what="page visits"
+          />
+        </>
       )}
-      <LoadMore {...feed} />
     </div>
   );
 }
@@ -415,9 +463,7 @@ export default function SigninLog() {
 
   const tabClass = (name) =>
     `rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-      tab === name
-        ? "bg-brand/10 text-brand"
-        : "text-muted hover:bg-black/5"
+      tab === name ? "bg-brand/10 text-brand" : "text-muted hover:bg-black/5"
     }`;
 
   return (

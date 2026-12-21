@@ -11,10 +11,10 @@
 // breaks anything: logPageView() is called without await and is fully wrapped
 // in try/catch (see the two rules at the top of signinLog.js).
 import { Router } from "express";
-import { and, desc, gt, ilike, lt, or } from "drizzle-orm";
+import { and, count, desc, gt, ilike, lt, or } from "drizzle-orm";
 import { db } from "./db/index.js";
 import { activityLog } from "./db/schema.js";
-import { clientIp } from "./signinLog.js";
+import { clientIp, pageArgs } from "./signinLog.js";
 import { requireRole } from "./auth.js";
 import { ADMINS } from "./permissions.js";
 import { sendToAdmins } from "./live.js";
@@ -78,20 +78,17 @@ function shape(row) {
 }
 
 // The activity, newest first, with optional filters:
-//   ?q=<text>      match on name, page or IP address
-//   ?days=<n>      only the last n days
-//   ?before=<ms>   older than this time (for "Load more")
-//   ?limit=<n>     page size (default 100, max 500)
+//   ?q=<text>                       match on name, page or IP address
+//   ?days=<n>                       only the last n days
+//   ?page=<n> &pageSize=30|50|100   which page, and how many per page
+// Returns { entries, total } so the page bar can show "X–Y of Z".
 activityLogRouter.get("/", async (req, res) => {
-  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+  const { page, pageSize, offset } = pageArgs(req);
   const conds = [];
 
   const days = Number(req.query.days) || 0;
   if (days > 0)
     conds.push(gt(activityLog.createdAt, new Date(Date.now() - days * 86400000)));
-
-  const before = Number(req.query.before) || 0;
-  if (before > 0) conds.push(lt(activityLog.createdAt, new Date(before)));
 
   const q = String(req.query.q ?? "").trim();
   if (q) {
@@ -105,18 +102,18 @@ activityLogRouter.get("/", async (req, res) => {
     );
   }
 
+  const where = conds.length ? and(...conds) : undefined;
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(activityLog)
+    .where(where);
   const rows = await db
     .select()
     .from(activityLog)
-    .where(conds.length ? and(...conds) : undefined)
+    .where(where)
     .orderBy(desc(activityLog.createdAt))
-    .limit(limit + 1); // one extra to know if there's a next page
+    .limit(pageSize)
+    .offset(offset);
 
-  const hasMore = rows.length > limit;
-  const entries = rows.slice(0, limit).map(shape);
-  res.json({
-    entries,
-    hasMore,
-    nextBefore: hasMore ? entries[entries.length - 1].at : null,
-  });
+  res.json({ entries: rows.map(shape), total, page, pageSize });
 });
