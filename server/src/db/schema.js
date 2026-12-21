@@ -996,3 +996,34 @@ export const signinLog = pgTable(
     index("signin_log_event_idx").on(t.event),
   ],
 );
+
+// ---------- Activity log (page visits) ----------
+//
+// Where staff go while signed in: one row each time someone moves to a new
+// page (reusing the live "who's on which page" signal, so it's only written on
+// a real navigation, see server/src/live.js and activityLog.js). Admins and
+// the Super Admin read it on the Activity tab of the Sign-in & Activity page.
+// Higher-volume than the sign-in log, so it's kept for a shorter time.
+//
+// Like the sign-in log, writing a row is best-effort and never blocks browsing,
+// and the name is a snapshot so a row stays readable even if the user is later
+// removed (userId is then set null).
+export const activityLog = pgTable(
+  "activity_log",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull().default(""),
+    path: text("path").notNull().default(""), // the page, e.g. "/tickets/4821"
+    ip: text("ip").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("activity_log_created_idx").on(t.createdAt),
+    index("activity_log_user_idx").on(t.userId),
+  ],
+);

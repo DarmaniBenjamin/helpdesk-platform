@@ -16,6 +16,7 @@ import { tickets } from "./db/schema.js";
 import { authRouter, loadSession } from "./auth.js";
 import { twoFactorRouter } from "./twoFactor.js";
 import { signinLogRouter } from "./signinLog.js";
+import { activityLogRouter } from "./activityLog.js";
 import { confirmRouter, requireConfirmation } from "./confirm.js";
 import {
   teamRouter,
@@ -283,6 +284,7 @@ app.use("/api/auth/me", (req, res, next) => {
 app.use("/api/auth", authRouter); // signing in and out
 app.use("/api/2fa", twoFactorRouter); // two-factor setup (signed-in users)
 app.use("/api/signin-log", signinLogRouter); // the sign-in log (Admins)
+app.use("/api/activity-log", activityLogRouter); // the page-activity log (Admins)
 app.use("/api/confirm", confirmRouter); // codes for important actions
 app.use("/api/me", meRouter); // your own profile
 app.use("/api/team", teamRouter); // the team, invites, access levels

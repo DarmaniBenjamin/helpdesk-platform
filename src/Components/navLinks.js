@@ -85,7 +85,7 @@ export const moreLinks = [
     permission: "maintenance",
   },
   {
-    label: "Sign-in Log",
+    label: "Sign-in & Activity",
     path: "/signin-log",
     icon: ShieldAlert,
     permission: "securityLog",

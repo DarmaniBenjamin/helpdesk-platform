@@ -17,6 +17,7 @@ import { Router } from "express";
 import crypto from "node:crypto";
 import { requireAuth, requireRole } from "./auth.js";
 import { STAFF } from "./permissions.js";
+import { logPageView } from "./activityLog.js";
 
 export const liveRouter = Router();
 
@@ -151,6 +152,9 @@ liveRouter.post("/presence", requireRole(...STAFF), (req, res) => {
     c.path = path;
     c.since = Date.now(); // "here for 3 min" counts from arriving on the page
     sendPresenceToEveryone();
+    // Record the page visit for the activity log. Not awaited — see
+    // activityLog.js; empty paths are ignored there.
+    logPageView({ req, user: req.user, path });
   }
   res.json({ ok: true });
 });
