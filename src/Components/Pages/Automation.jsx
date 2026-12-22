@@ -12,6 +12,7 @@ import {
   Timer,
 } from "lucide-react";
 import AutomationModal from "../AutomationModal";
+import RecurringTicketsPanel from "../RecurringTicketsPanel";
 import useData from "../../useData";
 import {
   TRIGGERS,
@@ -273,6 +274,9 @@ export default function Automation() {
           </ul>
         )}
       </div>
+
+      {/* Recurring tickets: open a customer ticket on a schedule */}
+      <RecurringTicketsPanel />
 
       {editing && (
         <AutomationModal

@@ -88,6 +88,11 @@ export const customers = pgTable("customers", {
   locationNote: text("location_note").notNull().default(""), // e.g. "blue gate, upstairs"
   locationBy: text("location_by").notNull().default(""), // who saved it
   locationAt: time("location_at"),
+  // "Internal" means this isn't a paying client but us — Protonic Solutions,
+  // Kyv Roberts, etc. New tickets from an internal customer are turned into
+  // internal reminders instead of sitting in the ticket queue (see the
+  // internal-routing rule in tickets.js), so they don't skew ticket counts.
+  internal: boolean("internal").notNull().default(false),
   createdAt: createdAt(),
 });
 
@@ -456,10 +461,62 @@ export const reminders = pgTable(
     createdByName: text("created_by_name").notNull().default(""),
     // When it last went off (a one-time reminder is then done)
     sentAt: time("sent_at"),
+    // Soft-delete: when set, the reminder is hidden from the Reminders page
+    // and lives in Deleted › Reminders, where it can be restored. Kept (not
+    // hard-deleted) so nothing is lost by accident.
+    deletedAt: time("deleted_at"),
     createdAt: createdAt(),
     updatedAt: time("updated_at").notNull().defaultNow(),
   },
   (t) => [index("reminders_at_idx").on(t.remindAt)],
+);
+
+// ---------- Recurring tickets ----------
+//
+// A template that creates a customer ticket on a schedule — e.g. "confirm the
+// data backup for Client X" every month — so the team doesn't have to remember
+// to open it. Tickets (not reminders) because this is customer work; internal
+// recurring tasks are repeating reminders instead.
+//
+// The schedule works exactly like a repeating reminder: nextDueAt is the next
+// occurrence's due date, and after a ticket is created nextDueAt steps forward
+// by `repeat`. leadDays creates the ticket that many days BEFORE it's due, so
+// it's in the queue ahead of the deadline. Managed on the Automation page; the
+// scheduler lives in recurringTickets.js.
+export const recurringTickets = pgTable(
+  "recurring_tickets",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    customerId: integer("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    description: text("description").notNull().default(""),
+    departmentId: text("department_id").references(() => departments.id, {
+      onDelete: "set null",
+    }),
+    assigneeId: text("assignee_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    priority: smallint("priority").notNull().default(2), // 1 low … 4 urgent
+    repeat: text("repeat").notNull().default("monthly"), // weekly or monthly
+    leadDays: smallint("lead_days").notNull().default(0), // create this many days before due
+    nextDueAt: time("next_due_at").notNull(), // the next occurrence's due date
+    lastCreatedAt: time("last_created_at"), // when a ticket was last created
+    active: boolean("active").notNull().default(true),
+    createdById: text("created_by_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdByName: text("created_by_name").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("recurring_tickets_customer_idx").on(t.customerId),
+    index("recurring_tickets_next_idx").on(t.nextDueAt),
+    index("recurring_tickets_active_idx").on(t.active),
+  ],
 );
 
 // ---------- Assignment rules and automations ----------

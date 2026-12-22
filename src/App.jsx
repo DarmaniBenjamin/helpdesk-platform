@@ -109,7 +109,6 @@ export default function App() {
               <Route index element={<SettingsIndex />} />
               <Route path="general" element={<Settings />} />
               <Route path="integrations" element={<Integrations />} />
-              <Route path="quickbooks" element={<QuickBooksInvoices />} />
               <Route path="automation" element={<Automation />} />
               <Route path="maintenance" element={<Maintenance />} />
               <Route path="sign-in" element={<SigninLog />} />
@@ -139,7 +138,7 @@ export default function App() {
             />
             <Route
               path="/quickbooks-invoices"
-              element={<Navigate to="/settings/quickbooks" replace />}
+              element={<QuickBooksInvoices />}
             />
             <Route path="/tickets/:id" element={<TicketDetail />} />
             <Route path="*" element={<ComingSoon title="Page not found" />} />

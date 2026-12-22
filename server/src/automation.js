@@ -36,6 +36,7 @@ import { ADMINS, STAFF } from "./permissions.js";
 import { notify, onTicketAssigned } from "./notify.js";
 import { sendToEveryone } from "./live.js";
 import { recordEvent } from "./activity.js";
+import { routeInternalTicket } from "./internalRouting.js";
 
 const HOUR = 60 * 60 * 1000;
 // The name on replies sent by "Reply to the customer". Also how they're
@@ -378,7 +379,12 @@ export async function runAutomations(ticketId, event, status, ran = new Set()) {
 // passed on: a broken automation shouldn't stop someone's reply saving.
 export async function afterTicketEvent(ticketId, event, status) {
   try {
-    if (event === "created") await runAssignmentRules(ticketId);
+    if (event === "created") {
+      // An internal customer's ticket becomes a reminder instead — if so, it's
+      // no longer a ticket, so skip assignment rules and automations for it.
+      if (await routeInternalTicket(ticketId)) return;
+      await runAssignmentRules(ticketId);
+    }
     await runAutomations(ticketId, event, status);
   } catch (err) {
     console.error("Automation:", err);

@@ -9,6 +9,7 @@ import { customers, tickets, users } from "./db/schema.js";
 import { publicUser, requireAuth, requireRole } from "./auth.js";
 import { makeInviteToken } from "./team.js";
 import { ADMINS, STAFF } from "./permissions.js";
+import { sweepInternalCustomer } from "./internalRouting.js";
 import { BadInput, cleanEmail, cleanText } from "./validate.js";
 import { emailInvite } from "./notices.js";
 import { filesOfTicket, removeFiles } from "./attachments.js";
@@ -25,6 +26,8 @@ function publicCustomer(c) {
     company: c.company,
     extraEmails: c.extraEmails,
     extraPhones: c.extraPhones,
+    // Internal = this is us, not a client: their tickets route to reminders
+    internal: c.internal ?? false,
     // Where they are (null if nobody has saved it yet)
     location:
       c.latitude != null && c.longitude != null
@@ -153,6 +156,12 @@ customersRouter.patch("/:id", requireRole(...STAFF), async (req, res) => {
     changes.extraEmails = cleanList(req.body.extraEmails, cleanEmail);
   if ("location" in req.body)
     Object.assign(changes, cleanLocation(req.body.location, req.user));
+  // Only Admins mark a customer internal (it reroutes their tickets).
+  if ("internal" in req.body) {
+    if (!ADMINS.includes(req.user.role))
+      throw new BadInput("Only Admins can mark a customer as internal.", 403);
+    changes.internal = req.body.internal === true;
+  }
 
   // None of their emails can belong to another customer. (Some customers
   // imported from Freshdesk have no main email yet, hence the filter.)
@@ -200,7 +209,14 @@ customersRouter.patch("/:id", requireRole(...STAFF), async (req, res) => {
       .set({ name: updated.name, email: updated.email, phone: updated.phone })
       .where(eq(users.id, login.id));
   }
-  res.json(publicCustomer(updated));
+
+  // Just marked internal: move their tickets already in the inbox over to
+  // reminders too (not only new ones). `swept` lets the page say how many.
+  let swept = 0;
+  if (changes.internal === true && !customer.internal)
+    swept = await sweepInternalCustomer(customer.id);
+
+  res.json({ ...publicCustomer(updated), swept });
 });
 
 // Give a customer access to the customer portal. Returns the invite

@@ -48,6 +48,10 @@ import {
   startQuickbooksInvoices,
 } from "./quickbooks.js";
 import { remindersRouter, startReminders } from "./reminders.js";
+import {
+  recurringTicketsRouter,
+  startRecurringTickets,
+} from "./recurringTickets.js";
 import { locationRouter } from "./location.js";
 import { freshdeskRouter } from "./freshdesk.js";
 import { freshdeskImportRouter } from "./freshdeskImport.js";
@@ -297,6 +301,7 @@ app.use("/api/quickbooks", quickbooksRouter); // Integrations → QuickBooks
 app.use("/api/answers", answersRouter); // the Knowledge Base
 app.use("/api/jobs", jobsRouter); // the calendar: scheduled jobs
 app.use("/api/reminders", remindersRouter); // the Reminders page
+app.use("/api/recurring-tickets", recurringTicketsRouter); // recurring ticket templates (Admins)
 app.use("/api/location", locationRouter); // a maps link → coordinates (staff)
 app.use("/api/rules", rulesRouter); // assignment rules
 app.use("/api/automations", automationsRouter);
@@ -446,6 +451,7 @@ app.listen(...target, () => {
   startQuickbooksInvoices();
   startTrashPurge();
   startReminders();
+  startRecurringTickets();
   // Every minute: a copy to the cloud if anything changed (offsite.js)
   startOffsiteCopies();
 });

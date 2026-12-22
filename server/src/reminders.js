@@ -11,7 +11,7 @@
 //   PATCH  /api/reminders/:id    any of those
 //   DELETE /api/reminders/:id
 import { Router } from "express";
-import { and, asc, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { db } from "./db/index.js";
 import { reminders, users } from "./db/schema.js";
 import { requireRole } from "./auth.js";
@@ -44,6 +44,8 @@ function shape(r) {
     everyone: r.everyone,
     userIds: r.userIds,
     createdBy: r.createdByName,
+    createdById: r.createdById, // so an agent can tell which are theirs to edit
+    deletedAt: ms(r.deletedAt),
     sentAt: ms(r.sentAt),
     // A one-time reminder that has gone off
     done: r.repeat === "none" && Boolean(r.sentAt) && r.sentAt >= r.remindAt,
@@ -162,14 +164,33 @@ remindersRouter.get("/", async (req, res) => {
   const rows = await db
     .select()
     .from(reminders)
+    .where(isNull(reminders.deletedAt)) // hide soft-deleted ones
     .orderBy(asc(reminders.remindAt));
   res.json(rows.map(shape));
 });
 
 const admins = requireRole(...ADMINS);
+const isAdmin = (req) => ADMINS.includes(req.user.role);
 
-remindersRouter.post("/", admins, async (req, res) => {
-  const fields = await clean(req.body);
+// Agents can only make reminders for themselves — never a whole-team blast.
+// (Admins and the Super Admin keep full control over who's notified.)
+function restrictToSelf(req, fields) {
+  if (!isAdmin(req)) {
+    fields.everyone = false;
+    fields.userIds = [req.user.id];
+  }
+  return fields;
+}
+
+// May this person change/remove this reminder? Admins any; everyone else only
+// the ones they made themselves.
+function mayManage(req, reminder) {
+  return isAdmin(req) || reminder.createdById === req.user.id;
+}
+
+// Any signed-in staff member can create a reminder (agents: for themselves).
+remindersRouter.post("/", async (req, res) => {
+  const fields = restrictToSelf(req, await clean(req.body));
   const [row] = await db
     .insert(reminders)
     .values({
@@ -182,9 +203,11 @@ remindersRouter.post("/", admins, async (req, res) => {
   res.status(201).json(shape(row));
 });
 
-remindersRouter.patch("/:id", admins, async (req, res) => {
+remindersRouter.patch("/:id", async (req, res) => {
   const current = await find(req.params.id);
-  const fields = await clean(req.body, { partial: true });
+  if (!mayManage(req, current))
+    throw new BadInput("You can only change your own reminders.", 403);
+  const fields = restrictToSelf(req, await clean(req.body, { partial: true }));
   // A new time: it goes off again then (also a one-time one that's done)
   if (
     fields.remindAt &&
@@ -200,19 +223,49 @@ remindersRouter.patch("/:id", admins, async (req, res) => {
   res.json(shape(row));
 });
 
-// Clear the whole page: delete every reminder. Admins and the Super
-// Admin only.
+// Clear the whole page: soft-delete every reminder (recoverable in Deleted ›
+// Reminders). Admins and the Super Admin only.
 remindersRouter.delete("/", admins, async (req, res) => {
-  await db.delete(reminders);
+  await db
+    .update(reminders)
+    .set({ deletedAt: new Date() })
+    .where(isNull(reminders.deletedAt));
   changed(null);
   res.json({ ok: true });
 });
 
-remindersRouter.delete("/:id", admins, async (req, res) => {
+// Soft-delete one: it moves to Deleted › Reminders, where it can be restored.
+remindersRouter.delete("/:id", async (req, res) => {
   const current = await find(req.params.id);
-  await db.delete(reminders).where(eq(reminders.id, current.id));
+  if (!mayManage(req, current))
+    throw new BadInput("You can only delete your own reminders.", 403);
+  await db
+    .update(reminders)
+    .set({ deletedAt: new Date() })
+    .where(eq(reminders.id, current.id));
   changed(current.id);
   res.json({ ok: true });
+});
+
+// Deleted › Reminders: the soft-deleted ones, and restoring them. Admins only
+// (the Deleted area is admin-only), matching Deleted tickets.
+remindersRouter.get("/deleted", admins, async (req, res) => {
+  const rows = await db
+    .select()
+    .from(reminders)
+    .where(isNotNull(reminders.deletedAt))
+    .orderBy(desc(reminders.deletedAt));
+  res.json(rows.map(shape));
+});
+
+remindersRouter.post("/:id/restore", admins, async (req, res) => {
+  const current = await find(req.params.id);
+  await db
+    .update(reminders)
+    .set({ deletedAt: null })
+    .where(eq(reminders.id, current.id));
+  changed(current.id);
+  res.json(shape({ ...current, deletedAt: null }));
 });
 
 // ---------- Going off ----------
@@ -227,7 +280,7 @@ export async function sendDueReminders(now = new Date()) {
     const due = await db
       .select()
       .from(reminders)
-      .where(lte(reminders.remindAt, now));
+      .where(and(lte(reminders.remindAt, now), isNull(reminders.deletedAt)));
     for (const r of due) {
       if (r.sentAt && r.sentAt >= r.remindAt) continue; // one-time, done
       // Moved on (or marked) first, so it never goes off twice

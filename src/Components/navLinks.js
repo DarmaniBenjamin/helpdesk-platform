@@ -58,7 +58,13 @@ export const moreLinks = [
   { label: "Knowledge Base", path: "/knowledge-base", icon: MessageSquareText },
   { label: "Team", path: "/team", icon: Users, permission: "team" },
   {
-    label: "Deleted tickets",
+    label: "QuickBooks",
+    path: "/quickbooks-invoices",
+    icon: Receipt,
+    permission: "integrations",
+  },
+  {
+    label: "Deleted",
     path: "/deleted-tickets",
     icon: Trash2,
     permission: "deleteTickets",
@@ -90,15 +96,9 @@ export const settingsSections = [
     path: "/settings/integrations",
     icon: Blocks,
     // Everyone on the team: agents see only their own email and WhatsApp
-    // (MyIntegrations.jsx), Admins everything
+    // (MyIntegrations.jsx), Admins everything. The QuickBooks connection lives
+    // on this page; the QuickBooks invoices page stays in the main sidebar.
     permission: "ownIntegrations",
-  },
-  {
-    label: "QuickBooks",
-    path: "/settings/quickbooks",
-    icon: Receipt,
-    permission: "integrations",
-    child: true, // shown indented under Integrations
   },
   { label: "Automation", path: "/settings/automation", icon: Zap, permission: "rules" },
   {

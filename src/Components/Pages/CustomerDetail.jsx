@@ -358,6 +358,31 @@ export default function CustomerDetail() {
   // A message if saving to the database didn't work
   const [saveError, setSaveError] = useState("");
   const [deleting, setDeleting] = useState(false); // the "are you sure?" box
+  const [internalBusy, setInternalBusy] = useState(false);
+  const isAdmin = me.role === "owner" || me.role === "admin";
+
+  async function toggleInternal() {
+    const next = !customer.internal;
+    if (
+      next &&
+      !window.confirm(
+        "Mark this customer as internal?\n\nTheir new tickets will become internal reminders instead of sitting in the inbox, and any of their tickets currently in the inbox will be moved to reminders now (recoverable in Deleted › Tickets).",
+      )
+    )
+      return;
+    setInternalBusy(true);
+    try {
+      const updated = await updateCustomer(customer.id, { internal: next });
+      if (next && updated?.swept > 0)
+        window.alert(
+          `Moved ${updated.swept} ticket${updated.swept === 1 ? "" : "s"} to reminders.`,
+        );
+    } catch (err) {
+      window.alert(err.message);
+    } finally {
+      setInternalBusy(false);
+    }
+  }
 
   if (!customer) {
     return (
@@ -615,6 +640,35 @@ export default function CustomerDetail() {
                 </button>
               )}
             </div>
+          </div>
+        )}
+
+        {/* Admin-only: mark this customer internal (us, not a client) so their
+            tickets route to reminders instead of the queue. */}
+        {isAdmin && (
+          <div className="mt-5 flex flex-col gap-2 rounded-xl border border-line bg-page/50 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Internal customer</p>
+              <p className="text-xs text-muted">
+                This is us (e.g. Protonic Solutions), not a client. Their tickets
+                become internal reminders instead of sitting in the inbox.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={toggleInternal}
+              disabled={internalBusy}
+              aria-pressed={Boolean(customer.internal)}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:opacity-60 ${
+                customer.internal ? "bg-brand" : "bg-line"
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  customer.internal ? "translate-x-5" : "translate-x-0.5"
+                }`}
+              />
+            </button>
           </div>
         )}
 

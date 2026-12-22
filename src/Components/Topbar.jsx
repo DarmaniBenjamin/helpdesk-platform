@@ -31,6 +31,7 @@ import PushToggle from "./PushToggle";
 import { ThemeToggleButton, ThemeSwitchRow } from "./ThemeToggle";
 import { ROLES, can } from "./teamRoles";
 import NewTicketModal from "./NewTicketModal";
+import { ReminderModal } from "./Pages/Reminders";
 import ReportBugModal from "./ReportBugModal";
 import { getPageTitle } from "./navLinks";
 import { APP_NAME } from "../brand";
@@ -108,12 +109,18 @@ export default function Topbar({ onMenuClick, onToggleSidebar }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
   const [newTicketOpen, setNewTicketOpen] = useState(false);
+  const [reminderOpen, setReminderOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [bugOpen, setBugOpen] = useState(false);
 
   const notifRef = useRef(null);
   const userRef = useRef(null);
+  const createRef = useRef(null);
   useDismiss(notifRef, () => setNotifOpen(false), notifOpen);
   useDismiss(userRef, () => setUserOpen(false), userOpen);
+  useDismiss(createRef, () => setCreateOpen(false), createOpen);
+  // Admins create tickets and reminders; agents create reminders only
+  const canTicket = can(me.role, "createTickets");
   // They stay a moment after closing, to pop back into their button
   const notifPanel = useClosing(notifOpen);
   const userPanel = useClosing(userOpen);
@@ -268,15 +275,54 @@ export default function Topbar({ onMenuClick, onToggleSidebar }) {
         {/* Phones: this lives in the menu under your picture instead */}
         <ThemeToggleButton className="hidden sm:block" />
 
-        {/* Only Admins and the Super Admin create tickets */}
-        {can(me.role, "createTickets") && (
+        {/* Create: Admins get a Ticket/Reminder chooser; agents (who can't
+            make tickets) get a button that opens the reminder form directly. */}
+        {canTicket ? (
+          <div ref={createRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setCreateOpen((o) => !o)}
+              aria-expanded={createOpen}
+              className="btn-glass group flex min-h-8.5 sm:min-h-7 cursor-pointer items-center gap-2 rounded-md px-3 text-sm font-medium active:scale-[0.97] transition py-0.5 leading-5 text-center sm:text-[13px]"
+            >
+              <Plus className="h-4 w-4 transition-transform duration-300 group-hover:rotate-90" />
+              <span className="hidden sm:inline">Create</span>
+            </button>
+            {createOpen && (
+              <div className="absolute right-0 z-30 mt-2 w-48 overflow-hidden rounded-xl border border-line bg-white py-1 shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateOpen(false);
+                    setNewTicketOpen(true);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-brand/10"
+                >
+                  <Ticket className="h-4 w-4 text-muted" />
+                  New ticket
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateOpen(false);
+                    setReminderOpen(true);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-brand/10"
+                >
+                  <BellRing className="h-4 w-4 text-muted" />
+                  New reminder
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
           <button
             type="button"
-            onClick={() => setNewTicketOpen(true)}
+            onClick={() => setReminderOpen(true)}
             className="btn-glass group flex min-h-8.5 sm:min-h-7 cursor-pointer items-center gap-2 rounded-md px-3 text-sm font-medium active:scale-[0.97] transition py-0.5 leading-5 text-center sm:text-[13px]"
           >
             <Plus className="h-4 w-4 transition-transform duration-300 group-hover:rotate-90" />
-            <span className="hidden sm:inline">Add Ticket</span>
+            <span className="hidden sm:inline">Create</span>
           </button>
         )}
 
@@ -390,6 +436,13 @@ export default function Topbar({ onMenuClick, onToggleSidebar }) {
       {/* Only drawn while open, so the form starts fresh each time */}
       {newTicketOpen && (
         <NewTicketModal onClose={() => setNewTicketOpen(false)} />
+      )}
+      {reminderOpen && (
+        <ReminderModal
+          reminder={null}
+          onSaved={() => {}}
+          onClose={() => setReminderOpen(false)}
+        />
       )}
       {bugOpen && <ReportBugModal onClose={() => setBugOpen(false)} />}
     </header>

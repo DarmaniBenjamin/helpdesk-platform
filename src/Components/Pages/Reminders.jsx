@@ -4,7 +4,6 @@ import {
   CalendarClock,
   ChevronDown,
   Pencil,
-  Plus,
   Repeat,
   Trash2,
   TriangleAlert,
@@ -70,7 +69,17 @@ function whenText(time, dayOnly = false) {
   });
 }
 
-function ReminderModal({ reminder, staff, onSaved, onClose }) {
+export function ReminderModal({ reminder, onSaved, onClose }) {
+  const { me, team } = useData();
+  // Admins choose who's notified; agents' reminders are just for themselves.
+  const isAdmin = can(me.role, "reminders");
+  const staff = useMemo(
+    () =>
+      team
+        .filter((m) => m.role !== "customer" && m.status === "active")
+        .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)),
+    [team],
+  );
   const isNew = !reminder;
   // A new one: today, no time (the time is optional)
   const [start] = useState(() => reminder?.remindAt ?? Date.now());
@@ -282,6 +291,12 @@ function ReminderModal({ reminder, staff, onSaved, onClose }) {
           ))}
         </select>
       </label>
+      {!isAdmin && (
+        <p className="rounded-lg bg-brand/5 px-3 py-2 text-sm text-muted">
+          This reminder is just for you.
+        </p>
+      )}
+      {isAdmin && (
       <div className="flex flex-col gap-2">
         <span className="text-sm font-medium">Who gets the notification</span>
         <div className="flex gap-2">
@@ -344,6 +359,7 @@ function ReminderModal({ reminder, staff, onSaved, onClose }) {
           Everyone on the team can see this reminder on this page.
         </p>
       </div>
+      )}
     </Modal>
   );
 }
@@ -438,13 +454,6 @@ export default function Reminders() {
     };
   }, [remindersVersion, reload]);
 
-  const staff = useMemo(
-    () =>
-      team
-        .filter((m) => m.role !== "customer" && m.status === "active")
-        .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)),
-    [team],
-  );
   const names = Object.fromEntries(team.map((m) => [m.id, m.name || m.email]));
   const upcoming = (list ?? []).filter((r) => !r.done);
   const done = (list ?? [])
@@ -482,28 +491,18 @@ export default function Reminders() {
               : "Made by your Admins. You get a notification when one for you is due."}
           </p>
         </div>
-        {canEdit && (
-          <div className="flex flex-wrap items-center gap-2">
-            {(list ?? []).length > 0 && (
-              <button
-                type="button"
-                onClick={clearAll}
-                disabled={clearing}
-                className={`${secondaryButton} flex items-center justify-center gap-2 text-red-600 hover:border-red-200 hover:text-red-600 disabled:opacity-60`}
-              >
-                <Trash2 className="h-4 w-4" />
-                {clearing ? "Clearing…" : "Clear all"}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setEditing("new")}
-              className={`${primaryButton} flex items-center justify-center gap-2`}
-            >
-              <Plus className="h-4 w-4" />
-              New reminder
-            </button>
-          </div>
+        {/* New reminders are made from the "Create" button in the top bar.
+            "Clear all" stays here for Admins. */}
+        {canEdit && (list ?? []).length > 0 && (
+          <button
+            type="button"
+            onClick={clearAll}
+            disabled={clearing}
+            className={`${secondaryButton} flex items-center justify-center gap-2 text-red-600 hover:border-red-200 hover:text-red-600 disabled:opacity-60`}
+          >
+            <Trash2 className="h-4 w-4" />
+            {clearing ? "Clearing…" : "Clear all"}
+          </button>
         )}
       </div>
 
@@ -539,7 +538,7 @@ export default function Reminders() {
               key={r.id}
               reminder={r}
               names={names}
-              canEdit={canEdit}
+              canEdit={canEdit || r.createdById === me.id}
               now={now}
               onEdit={() => setEditing(r)}
             />
@@ -569,7 +568,7 @@ export default function Reminders() {
                   key={r.id}
                   reminder={r}
                   names={names}
-                  canEdit={canEdit}
+                  canEdit={canEdit || r.createdById === me.id}
                   now={now}
                   onEdit={() => setEditing(r)}
                 />
@@ -582,7 +581,6 @@ export default function Reminders() {
       {editing && (
         <ReminderModal
           reminder={editing === "new" ? null : editing}
-          staff={staff}
           onSaved={() => setReload((n) => n + 1)}
           onClose={() => setEditing(null)}
         />

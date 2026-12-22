@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   Upload,
@@ -43,6 +43,7 @@ import { fetchAgentNames } from "./freshdeskApi";
 import { downloadJson, readJsonFile } from "./backupUtils";
 import { STATUSES, PRIORITIES, findDepartment } from "../data";
 import useData from "../useData";
+import { api } from "../api";
 
 // ---------- Small pieces ----------
 
@@ -788,6 +789,103 @@ export default function FreshdeskImport() {
     }
   }
 
+  // ---- Run on the server, in the background ----
+  // The import runs on the server, so you can leave this page (or close the
+  // tab) and it keeps going. Uses the built-in background job
+  // (server/src/freshdeskImport.js): save the connection + mapping, start it,
+  // then poll how it's going. It does its own pull from Freshdesk, so it needs
+  // a live connection (the saved key is reused if you don't re-enter it).
+  const [serverJob, setServerJob] = useState(null);
+  const [serverBusy, setServerBusy] = useState(false);
+  const [serverError, setServerError] = useState("");
+  const pollRef = useRef(null);
+
+  function stopPolling() {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }
+  function startPolling() {
+    stopPolling();
+    pollRef.current = setInterval(() => {
+      api("/freshdesk-import/status")
+        .then((s) => {
+          setServerJob(s.started ? s : null);
+          if (!s.running) stopPolling();
+        })
+        .catch(() => {});
+    }, 2500);
+  }
+
+  // On open: if a job is already running on the server, show and follow it —
+  // this is what makes it survive leaving the page.
+  useEffect(() => {
+    api("/freshdesk-import/status")
+      .then((s) => {
+        if (s.started) {
+          setServerJob(s);
+          if (s.running) startPolling();
+        }
+      })
+      .catch(() => {});
+    return stopPolling;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function runOnServer() {
+    setServerError("");
+    setServerBusy(true);
+    try {
+      const domain = settings?.freshdesk?.domain || connection?.domain || "";
+      // A blank key keeps the one already saved on the server.
+      await api("/freshdesk-import/connection", {
+        method: "POST",
+        body: { domain, key: connection?.apiKey || "", enabled: true },
+      });
+      await api("/freshdesk-import/mapping", {
+        method: "POST",
+        body: {
+          mapping: {
+            ticketMapping,
+            contactMapping,
+            includeContacts,
+            includeTickets,
+            replace,
+            withConversations: true,
+            department,
+            matching: {
+              people: matching?.people ?? {},
+              teams: matching?.teams ?? {},
+            },
+            onlyNew: false,
+          },
+        },
+      });
+      const s = await api("/freshdesk-import/start", {
+        method: "POST",
+        body: {},
+      });
+      setServerJob(s);
+      startPolling();
+    } catch (err) {
+      setServerError(err.message);
+    } finally {
+      setServerBusy(false);
+    }
+  }
+
+  async function stopServer() {
+    try {
+      const s = await api("/freshdesk-import/stop", { method: "POST" });
+      setServerJob(s);
+    } catch (err) {
+      setServerError(err.message);
+    }
+  }
+
+  const serverRunning = Boolean(serverJob?.running);
+
   const nothingToImport =
     !plan ||
     (plan.contacts.contacts.length === 0 &&
@@ -1268,6 +1366,44 @@ export default function FreshdeskImport() {
                 {importError}
               </p>
             )}
+            {serverError && (
+              <p className="flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-600">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                {serverError}
+              </p>
+            )}
+            {serverJob && (
+              <div className="rounded-lg border border-line bg-brand/5 p-3 text-sm">
+                <p className="font-medium">
+                  {serverJob.running
+                    ? "Importing on the server…"
+                    : serverJob.error
+                      ? "Server import stopped"
+                      : "Server import finished"}
+                </p>
+                {serverJob.message && (
+                  <p className="mt-0.5 text-muted">{serverJob.message}</p>
+                )}
+                {serverJob.total > 0 && (
+                  <p className="mt-0.5 text-xs text-muted">
+                    {serverJob.done} of {serverJob.total}
+                  </p>
+                )}
+                <p className="mt-1 text-xs text-muted">
+                  This runs on the server — you can leave this page or close the
+                  tab and it keeps going.
+                </p>
+                {serverJob.running && (
+                  <button
+                    type="button"
+                    onClick={stopServer}
+                    className="mt-2 rounded-lg border border-line px-3 py-1 text-sm font-medium text-red-600 transition hover:bg-red-50"
+                  >
+                    Stop
+                  </button>
+                )}
+              </div>
+            )}
             <div className="grid gap-2 sm:flex sm:items-center sm:justify-end">
               {importing && (
                 <p className="text-center text-sm text-muted sm:mr-auto sm:text-left">
@@ -1276,11 +1412,24 @@ export default function FreshdeskImport() {
               )}
               <button
                 type="button"
+                onClick={runOnServer}
+                disabled={serverBusy || serverRunning || Boolean(importing)}
+                className="btn-clear flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+                title="Runs on the server and keeps going if you leave this page"
+              >
+                {serverBusy
+                  ? "Starting…"
+                  : serverRunning
+                    ? "Running on server…"
+                    : "Run on the server"}
+              </button>
+              <button
+                type="button"
                 onClick={runImport}
-                disabled={nothingToImport || Boolean(importing)}
+                disabled={nothingToImport || Boolean(importing) || serverRunning}
                 className={`${primaryButton} disabled:cursor-not-allowed disabled:opacity-50`}
               >
-                {importing ? "Importing…" : "Import"}
+                {importing ? "Importing…" : "Import in this tab"}
               </button>
             </div>
           </div>
