@@ -27,6 +27,10 @@ const Performance = lazy(() => import("./Components/Pages/Performance"));
 const Team = lazy(() => import("./Components/Pages/Team"));
 const Profile = lazy(() => import("./Components/Pages/Profile"));
 const Settings = lazy(() => import("./Components/Pages/Settings"));
+const SettingsLayout = lazy(() => import("./Components/SettingsLayout"));
+const SettingsIndex = lazy(() =>
+  import("./Components/SettingsLayout").then((m) => ({ default: m.SettingsIndex })),
+);
 const Login = lazy(() => import("./Components/Pages/Login"));
 const AcceptInvite = lazy(() => import("./Components/Pages/AcceptInvite"));
 const ResetPassword = lazy(() => import("./Components/Pages/ResetPassword"));
@@ -92,27 +96,51 @@ export default function App() {
             {/* The old address of this page */}
             <Route path="/topics" element={<Navigate to="/review" replace />} />
             <Route path="/performance" element={<Performance />} />
-            <Route path="/automation" element={<Automation />} />
             <Route path="/knowledge-base" element={<KnowledgeBase />} />
             <Route path="/team" element={<Team />} />
-            <Route path="/integrations" element={<Integrations />} />
-            {/* The old address of this page */}
-            <Route
-              path="/email"
-              element={<Navigate to="/integrations" replace />}
-            />
             <Route path="/reports" element={<Reports />} />
-            <Route path="/maintenance" element={<Maintenance />} />
-            <Route path="/signin-log" element={<SigninLog />} />
             <Route path="/alerts" element={<Alerts />} />
             <Route path="/reminders" element={<Reminders />} />
-            <Route
-              path="/quickbooks-invoices"
-              element={<QuickBooksInvoices />}
-            />
             <Route path="/deleted-tickets" element={<DeletedTickets />} />
             <Route path="/profile" element={<Profile />} />
-            <Route path="/settings" element={<Settings />} />
+
+            {/* The Settings hub and its sections */}
+            <Route path="/settings" element={<SettingsLayout />}>
+              <Route index element={<SettingsIndex />} />
+              <Route path="general" element={<Settings />} />
+              <Route path="integrations" element={<Integrations />} />
+              <Route path="quickbooks" element={<QuickBooksInvoices />} />
+              <Route path="automation" element={<Automation />} />
+              <Route path="maintenance" element={<Maintenance />} />
+              <Route path="sign-in" element={<SigninLog />} />
+            </Route>
+
+            {/* Old addresses, now sections of Settings — kept so existing
+                links and bookmarks still work */}
+            <Route
+              path="/automation"
+              element={<Navigate to="/settings/automation" replace />}
+            />
+            <Route
+              path="/integrations"
+              element={<Navigate to="/settings/integrations" replace />}
+            />
+            <Route
+              path="/email"
+              element={<Navigate to="/settings/integrations" replace />}
+            />
+            <Route
+              path="/maintenance"
+              element={<Navigate to="/settings/maintenance" replace />}
+            />
+            <Route
+              path="/signin-log"
+              element={<Navigate to="/settings/sign-in" replace />}
+            />
+            <Route
+              path="/quickbooks-invoices"
+              element={<Navigate to="/settings/quickbooks" replace />}
+            />
             <Route path="/tickets/:id" element={<TicketDetail />} />
             <Route path="*" element={<ComingSoon title="Page not found" />} />
           </Route>

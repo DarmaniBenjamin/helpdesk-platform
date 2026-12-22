@@ -64,7 +64,7 @@ export default function SetupOwner() {
     setError("");
     try {
       await setupOwner(code, { name, email, password });
-      navigate("/settings?tab=backup", { replace: true });
+      navigate("/settings/general?tab=backup", { replace: true });
     } catch (err) {
       setError(err.message);
       setBusy(false);

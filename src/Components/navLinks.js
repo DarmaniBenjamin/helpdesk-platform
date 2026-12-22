@@ -55,40 +55,13 @@ export const mainLinks = [
 ];
 
 export const moreLinks = [
-  { label: "Automation", path: "/automation", icon: Zap, permission: "rules" },
   { label: "Knowledge Base", path: "/knowledge-base", icon: MessageSquareText },
   { label: "Team", path: "/team", icon: Users, permission: "team" },
-  {
-    label: "Integrations",
-    path: "/integrations",
-    icon: Blocks,
-    // Everyone on the team: agents see only their own email and WhatsApp
-    // (MyIntegrations.jsx), Admins everything
-    permission: "ownIntegrations",
-  },
-  {
-    label: "QuickBooks",
-    path: "/quickbooks-invoices",
-    icon: Receipt,
-    permission: "integrations",
-  },
   {
     label: "Deleted tickets",
     path: "/deleted-tickets",
     icon: Trash2,
     permission: "deleteTickets",
-  },
-  {
-    label: "Maintenance",
-    path: "/maintenance",
-    icon: Wrench,
-    permission: "maintenance",
-  },
-  {
-    label: "Sign-in & Activity",
-    path: "/signin-log",
-    icon: ShieldAlert,
-    permission: "securityLog",
   },
   {
     label: "Report and Statistics",
@@ -100,23 +73,83 @@ export const moreLinks = [
     label: "Settings",
     path: "/settings",
     icon: Settings,
-    permission: "settings",
+    // Visible to anyone who can see at least one section of the Settings hub
+    // (every staff member can at least manage their own integrations).
+    visible: (role) => settingsSections.some((s) => allowedSection(role, s)),
   },
 ];
 
+// The Settings hub's own sub-menu. These pages used to sit in the sidebar;
+// they now live under Settings to keep the sidebar to day-to-day work.
+// Each has its own address so it can still be linked to directly. QuickBooks
+// is shown nested under Integrations (it is one). Order = sub-menu order.
+export const settingsSections = [
+  { label: "General", path: "/settings/general", icon: Settings, permission: "settings" },
+  {
+    label: "Integrations",
+    path: "/settings/integrations",
+    icon: Blocks,
+    // Everyone on the team: agents see only their own email and WhatsApp
+    // (MyIntegrations.jsx), Admins everything
+    permission: "ownIntegrations",
+  },
+  {
+    label: "QuickBooks",
+    path: "/settings/quickbooks",
+    icon: Receipt,
+    permission: "integrations",
+    child: true, // shown indented under Integrations
+  },
+  { label: "Automation", path: "/settings/automation", icon: Zap, permission: "rules" },
+  {
+    label: "Maintenance",
+    path: "/settings/maintenance",
+    icon: Wrench,
+    permission: "maintenance",
+  },
+  {
+    label: "Sign-in & Activity",
+    path: "/settings/sign-in",
+    icon: ShieldAlert,
+    permission: "securityLog",
+  },
+];
+
+function allowedSection(role, section) {
+  return !section.permission || can(role, section.permission);
+}
+
+// The Settings sections this access level is allowed to see, in order.
+export function settingsSectionsFor(role) {
+  return settingsSections.filter((s) => allowedSection(role, s));
+}
+
 // Only the links this access level is allowed to see
 export function linksFor(links, role) {
-  return links.filter((l) => !l.permission || can(role, l.permission));
+  return links.filter((l) =>
+    l.visible ? l.visible(role) : !l.permission || can(role, l.permission),
+  );
 }
 
 // Can this access level open the page at this address?
 export function canOpen(role, pathname) {
+  // The Settings hub: /settings is reachable if any section is; each
+  // /settings/<section> is gated by that section's own permission.
+  if (pathname === "/settings")
+    return settingsSections.some((s) => allowedSection(role, s));
+  if (pathname.startsWith("/settings/")) {
+    const section = settingsSections.find((s) => s.path === pathname);
+    return section ? allowedSection(role, section) : false;
+  }
   const link = [...mainLinks, ...moreLinks].find((l) => l.path === pathname);
   return !link?.permission || can(role, link.permission);
 }
 
 // Turns a URL like "/inbox" or "/tickets/4821" into a page name
 export function getPageTitle(pathname) {
+  if (pathname === "/settings") return "Settings";
+  const section = settingsSections.find((s) => s.path === pathname);
+  if (section) return section.label;
   const link = [...mainLinks, ...moreLinks].find((l) => l.path === pathname);
   if (link) return link.label;
   if (pathname.startsWith("/tickets/"))

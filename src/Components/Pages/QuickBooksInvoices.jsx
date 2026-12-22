@@ -228,7 +228,7 @@ export default function QuickBooksInvoices() {
       {data && !data.connected && (
         <div className="rounded-xl border border-dashed border-line bg-white p-6 text-center text-sm text-muted">
           QuickBooks isn't connected yet.{" "}
-          <Link to="/integrations" className="font-medium text-brand underline">
+          <Link to="/settings/integrations" className="font-medium text-brand underline">
             Connect it in Integrations
           </Link>{" "}
           to start billing tickets.
