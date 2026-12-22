@@ -363,13 +363,16 @@ async function runImport() {
   }
 
   // 4. Attachments: fresh links, then download straight to Drive (or disk).
+  // Every ticket is checked, not only those whose replies already showed a
+  // file: the files on the ORIGINAL request (the ticket description) aren't in
+  // the ticket list — refreshTicketLinks discovers them per ticket. Without
+  // checking every ticket, one whose only file is on the description would be
+  // skipped. importAttachments is a no-op for a ticket that still has none.
   job.phase = "attachments";
-  const withFiles = converted.tickets.filter((t) =>
-    (t.messages ?? []).some((msg) => msg.attachments?.length),
-  );
-  for (const [i, t] of withFiles.entries()) {
+  const toCheck = converted.tickets.filter((t) => (t.messages ?? []).length);
+  for (const [i, t] of toCheck.entries()) {
     if (signal.aborted) return;
-    job.message = `Bringing files across… ticket ${i + 1} of ${withFiles.length} (${job.counts.files.added} added)`;
+    job.message = `Bringing files across… ticket ${i + 1} of ${toCheck.length} (${job.counts.files.added} added)`;
     await refreshTicketLinks(freshAttachmentUrls, connection, t, signal);
     const r = await importAttachments([t], downloadToBuffer, { signal });
     job.counts.files.found += r.found;

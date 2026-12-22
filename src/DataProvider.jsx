@@ -708,17 +708,24 @@ export default function DataProvider({ children }) {
     // downloads each one from Freshdesk and puts it on the right message, so
     // it shows on the ticket like a file added here. Done in batches, after
     // the tickets are saved, so the messages exist to attach to.
-    const withFiles = ticketsToSend.filter((t) =>
-      (t.messages ?? []).some((m) => m.attachments?.length),
-    );
-    for (let i = 0; i < withFiles.length; i += 20) {
-      const batch = withFiles.slice(i, i + 20);
-      const done = Math.min(i + 20, withFiles.length);
+    //
+    // Every ticket is checked, not only those whose replies already showed a
+    // file: the files on the ORIGINAL request (the ticket description) aren't
+    // in the ticket list — they only appear when each ticket is fetched on its
+    // own, which refreshAttachments does. So without checking every ticket, a
+    // ticket whose only file is on the description would be skipped. After the
+    // refresh we send just the tickets that actually turned out to have files.
+    // Safe to re-run: a file already on a message is left alone server-side.
+    const toCheck = ticketsToSend.filter((t) => (t.messages ?? []).length);
+    for (let i = 0; i < toCheck.length; i += 20) {
+      const batch = toCheck.slice(i, i + 20);
+      const done = Math.min(i + 20, toCheck.length);
       // Freshdesk file links expire, so mint fresh ones for this batch right
-      // before the server downloads them. Best effort — never fatal.
+      // before the server downloads them — this is also where the original
+      // request's files are discovered. Best effort — never fatal.
       if (refreshAttachments) {
         onProgress?.(
-          `Refreshing attachment links… ${done} of ${withFiles.length} tickets`,
+          `Checking for files… ${done} of ${toCheck.length} tickets`,
         );
         try {
           await refreshAttachments(batch);
@@ -726,13 +733,18 @@ export default function DataProvider({ children }) {
           // keep going with whatever links we have
         }
       }
+      // Only send tickets that actually have files to bring over.
+      const batchWithFiles = batch.filter((t) =>
+        (t.messages ?? []).some((m) => m.attachments?.length),
+      );
+      if (!batchWithFiles.length) continue;
       onProgress?.(
-        `Downloading attachments… ${done} of ${withFiles.length} tickets`,
+        `Downloading attachments… ${done} of ${toCheck.length} tickets`,
       );
       try {
         const r = await api("/import/attachments", {
           method: "POST",
-          body: { tickets: batch },
+          body: { tickets: batchWithFiles },
         });
         totals.files.found += r.found ?? 0;
         totals.files.added += r.added ?? 0;
