@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import useDismiss from "./useDismiss";
 import useClosing from "./useClosing";
+import GlobalSearch from "./GlobalSearch";
 import Avatar from "./Avatar";
 import PresenceMenu from "./PresenceMenu";
 import PushToggle from "./PushToggle";
@@ -101,9 +102,8 @@ export default function Topbar({ onMenuClick, onToggleSidebar }) {
     document.title = `${pageTitle} · ${APP_NAME}`;
   }, [pageTitle]);
 
-  // Mobile search
+  // Mobile search (the box itself lives in GlobalSearch)
   const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState("");
 
   // Dropdowns and the new ticket form
   const [notifOpen, setNotifOpen] = useState(false);
@@ -126,17 +126,6 @@ export default function Topbar({ onMenuClick, onToggleSidebar }) {
   const userPanel = useClosing(userOpen);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-
-  function handleSearch(e) {
-    e.preventDefault();
-    const text = query.trim();
-    if (!text) return;
-    // Go to the results (a new history entry, so Back returns to the list as
-    // it was), then clear and close the box so it's ready for next time.
-    navigate(`/inbox?search=${encodeURIComponent(text)}`);
-    setQuery("");
-    setSearchOpen(false);
-  }
 
   function openNotification(n) {
     if (!n.read) markNotificationRead(n.id);
@@ -181,20 +170,9 @@ export default function Topbar({ onMenuClick, onToggleSidebar }) {
           <span className="text-muted/50">/</span>
         </div>
 
-        <form onSubmit={handleSearch} className="relative ml-2 hidden md:block">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
-            placeholder="Search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            enterKeyHint="search"
-            className="h-10 w-48 rounded-lg border border-line bg-page pl-9 pr-12 text-sm transition-all duration-300 placeholder:text-muted focus:w-64 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/20 lg:w-64 lg:focus:w-80"
-          />
-          <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-line bg-white px-1.5 text-xs text-muted">
-            ⌘K
-          </kbd>
-        </form>
+        <div className="ml-2 hidden md:block">
+          <GlobalSearch variant="desktop" />
+        </div>
       </div>
 
       <div className="flex items-center gap-0.5 sm:gap-3">
@@ -407,30 +385,18 @@ export default function Topbar({ onMenuClick, onToggleSidebar }) {
 
       {/* Phones: search bar that covers the whole top bar when opened */}
       {searchOpen && (
-        <form
-          onSubmit={handleSearch}
-          className="absolute inset-0 z-10 flex items-center gap-2 bg-white px-3 md:hidden"
-        >
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
-              type="search"
-              placeholder="Search tickets"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoFocus
-              enterKeyHint="search"
-              autoComplete="off"
-              onKeyDown={(e) => e.key === "Escape" && setSearchOpen(false)}
-              className="h-10 w-full rounded-lg border border-brand bg-white pl-9 pr-3 text-base placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/20"
-            />
-          </div>
+        <div className="absolute inset-0 z-10 flex items-center gap-2 bg-white px-3 md:hidden">
+          <GlobalSearch
+            variant="mobile"
+            autoFocus
+            onNavigate={() => setSearchOpen(false)}
+          />
           <IconButton
             icon={X}
             label="Close search"
             onClick={() => setSearchOpen(false)}
           />
-        </form>
+        </div>
       )}
 
       {/* Only drawn while open, so the form starts fresh each time */}

@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import useSavedState from "../savedState";
 import { useNavigate } from "react-router";
 import {
-  Search,
   UserPlus,
   Building2,
   Mail,
@@ -11,7 +10,6 @@ import {
 } from "lucide-react";
 import Avatar from "../Avatar";
 import NewCustomerModal from "../NewCustomerModal";
-import { inputClass } from "../formStyles";
 import Pagination from "../Pagination";
 import { pageCount, pageOf, usePaging } from "../paging";
 import { isDone } from "../../data";
@@ -43,18 +41,13 @@ function BusinessLabel({ company }) {
 export default function Customers() {
   const { tickets, customers } = useData();
   const navigate = useNavigate();
-  const [query, setQuery] = useState("");
   const [filter, setFilter] = useSavedState("customers.filter", "all");
   const [adding, setAdding] = useState(false);
   // Which page, and how many per page (30, 50 or 100)
   const { page, pageSize, setPage, setPageSize } = usePaging("customers");
   const topRef = useRef(null);
 
-  // A new search or filter starts again from page 1
-  function search(value) {
-    setQuery(value);
-    setPage(1);
-  }
+  // A new filter starts again from page 1
   function pickFilter(id) {
     setFilter(id);
     setPage(1);
@@ -73,26 +66,13 @@ export default function Customers() {
     if (!isDone(t)) counts.open += 1;
   }
 
-  const text = query.trim().toLowerCase();
   const matching = customers
     .filter(
       (c) =>
         filter === "all" || (filter === "business" ? c.company : !c.company),
     )
-    .filter(
-      (c) =>
-        !text ||
-        [
-          c.name,
-          c.email ?? "",
-          c.phone ?? "",
-          c.company ?? "",
-          ...(c.extraEmails ?? []),
-          ...(c.extraPhones ?? []),
-        ].some((f) => f.toLowerCase().includes(text)),
-    )
     .sort((a, b) => a.name.localeCompare(b.name));
-  // The list got shorter (e.g. a search): stay on a page that exists
+  // The list got shorter (e.g. a filter): stay on a page that exists
   const currentPage = Math.min(page, pageCount(matching.length, pageSize));
   const shown = pageOf(matching, currentPage, pageSize);
 
@@ -123,18 +103,8 @@ export default function Customers() {
         </button>
       </div>
 
-      {/* Search and filter */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-            placeholder="Search customers"
-            className={`${inputClass} pl-9`}
-          />
-        </div>
+      {/* Filter (use the search box in the top bar to find a customer) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
         <div className="flex rounded-lg border border-line bg-white p-1 text-sm">
           {FILTERS.map((f) => (
             <button
@@ -155,7 +125,7 @@ export default function Customers() {
 
       {matching.length === 0 ? (
         <div className="rounded-xl border border-line bg-white px-6 py-12 text-center text-sm text-muted">
-          No customers match your search.
+          No customers to show.
         </div>
       ) : (
         <>

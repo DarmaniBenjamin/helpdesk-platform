@@ -18,7 +18,7 @@ function SidebarLink({ link, onClick, collapsed, badge }) {
         onClick={onClick}
         title={collapsed ? link.label : undefined}
         className={({ isActive }) =>
-          `group relative flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-all duration-200 active:scale-[0.97] ${
+          `group relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13px] transition-all duration-200 active:scale-[0.97] ${
             collapsed ? "lg:justify-center" : ""
           } ${
             isActive
@@ -30,7 +30,7 @@ function SidebarLink({ link, onClick, collapsed, badge }) {
         {({ isActive }) => (
           <>
             <span
-              className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand transition-all duration-300 ${
+              className={`absolute left-0 top-1/2 h-4 w-1 -translate-y-1/2 rounded-r-full bg-brand transition-all duration-300 ${
                 isActive ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0"
               }`}
             />
@@ -110,9 +110,9 @@ export default function Sidebar({ open, onClose, collapsed }) {
         </div>
 
         <nav
-          className={`flex-1 overflow-y-auto overflow-x-hidden px-6 py-4 ${collapsed ? "lg:px-3" : ""}`}
+          className={`flex-1 overflow-y-auto overflow-x-hidden px-6 py-3 ${collapsed ? "lg:px-3" : ""}`}
         >
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-0.5">
             {/* Only the pages this person is allowed to open */}
             {linksFor(mainLinks, me.role).map((link) => (
               <SidebarLink
@@ -125,9 +125,9 @@ export default function Sidebar({ open, onClose, collapsed }) {
             ))}
           </ul>
 
-          <hr className="my-4 border-line" />
+          <hr className="my-3 border-line" />
 
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-0.5">
             {linksFor(moreLinks, me.role).map((link) => (
               <SidebarLink
                 key={link.path}
