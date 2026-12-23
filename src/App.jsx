@@ -16,14 +16,13 @@ const Inbox = lazy(() => import("./Components/Pages/Inbox"));
 const Customers = lazy(() => import("./Components/Pages/Customers"));
 const TicketDetail = lazy(() => import("./Components/Pages/TicketDetail"));
 const CustomerDetail = lazy(() => import("./Components/Pages/CustomerDetail"));
-const TicketReview = lazy(() => import("./Components/Pages/TicketReview"));
+const TicketReviewHub = lazy(() => import("./Components/Pages/TicketReviewHub"));
 const TicketAssignment = lazy(
   () => import("./Components/Pages/TicketAssignment"),
 );
 const Automation = lazy(() => import("./Components/Pages/Automation"));
 const KnowledgeBase = lazy(() => import("./Components/Pages/KnowledgeBase"));
-const Reports = lazy(() => import("./Components/Pages/Reports"));
-const Performance = lazy(() => import("./Components/Pages/Performance"));
+const PerformanceHub = lazy(() => import("./Components/Pages/PerformanceHub"));
 const Team = lazy(() => import("./Components/Pages/Team"));
 const Profile = lazy(() => import("./Components/Pages/Profile"));
 const Settings = lazy(() => import("./Components/Pages/Settings"));
@@ -38,7 +37,6 @@ const Feedback = lazy(() => import("./Components/Pages/Feedback"));
 const EmailReview = lazy(() => import("./Components/Pages/EmailReview"));
 const SetupOwner = lazy(() => import("./Components/Pages/SetupOwner"));
 const Calendar = lazy(() => import("./Components/Pages/Calendar"));
-const Agenda = lazy(() => import("./Components/Pages/Agenda"));
 const RequestForm = lazy(() => import("./Components/Pages/RequestForm"));
 const PortalHome = lazy(() => import("./Components/Portal/PortalHome"));
 const PortalNewRequest = lazy(
@@ -90,17 +88,26 @@ export default function App() {
             <Route path="/inbox" element={<Inbox />} />
             <Route path="/email-review" element={<EmailReview />} />
             <Route path="/calendar" element={<Calendar />} />
-            <Route path="/agenda" element={<Agenda />} />
+            <Route
+              path="/agenda"
+              element={<Navigate to="/review?tab=agenda" replace />}
+            />
             <Route path="/customers" element={<Customers />} />
             <Route path="/customers/:id" element={<CustomerDetail />} />
             <Route path="/assignment" element={<TicketAssignment />} />
-            <Route path="/review" element={<TicketReview />} />
+            <Route path="/review" element={<TicketReviewHub />} />
             {/* The old address of this page */}
             <Route path="/topics" element={<Navigate to="/review" replace />} />
-            <Route path="/performance" element={<Performance />} />
+            <Route path="/performance" element={<PerformanceHub />} />
             <Route path="/knowledge-base" element={<KnowledgeBase />} />
-            <Route path="/team" element={<Team />} />
-            <Route path="/reports" element={<Reports />} />
+            <Route
+              path="/team"
+              element={<Navigate to="/settings/team" replace />}
+            />
+            <Route
+              path="/reports"
+              element={<Navigate to="/performance?tab=reports" replace />}
+            />
             <Route path="/alerts" element={<Alerts />} />
             <Route path="/reminders" element={<Reminders />} />
             <Route path="/deleted-tickets" element={<DeletedTickets />} />
@@ -110,6 +117,7 @@ export default function App() {
             <Route path="/settings" element={<SettingsLayout />}>
               <Route index element={<SettingsIndex />} />
               <Route path="general" element={<Settings />} />
+              <Route path="team" element={<Team />} />
               <Route path="integrations" element={<Integrations />} />
               <Route path="automation" element={<Automation />} />
               <Route path="maintenance" element={<Maintenance />} />

@@ -9,7 +9,6 @@ import {
   MessageSquareText,
   Users,
   Blocks,
-  ChartColumn,
   Settings,
   CalendarDays,
   Wrench,
@@ -18,7 +17,6 @@ import {
   Receipt,
   Trash2,
   ShieldAlert,
-  CalendarClock,
 } from "lucide-react";
 import { can } from "./teamRoles";
 
@@ -32,8 +30,6 @@ export const mainLinks = [
   // Alerts from other systems (the backup gateway), not tickets
   { label: "Alerts", path: "/alerts", icon: Siren, permission: "alerts" },
   { label: "Calendar", path: "/calendar", icon: CalendarDays },
-  // What's coming up over the next 7 days, pulled together in one list
-  { label: "Agenda", path: "/agenda", icon: CalendarClock },
   // Everyone sees them; only Admins make them (Reminders.jsx)
   { label: "Reminders", path: "/reminders", icon: BellRing },
   { label: "Customers", path: "/customers", icon: BookUser },
@@ -59,7 +55,6 @@ export const mainLinks = [
 
 export const moreLinks = [
   { label: "Knowledge Base", path: "/knowledge-base", icon: MessageSquareText },
-  { label: "Team", path: "/team", icon: Users, permission: "team" },
   {
     label: "QuickBooks",
     path: "/quickbooks-invoices",
@@ -71,12 +66,6 @@ export const moreLinks = [
     path: "/deleted-tickets",
     icon: Trash2,
     permission: "deleteTickets",
-  },
-  {
-    label: "Report and Statistics",
-    path: "/reports",
-    icon: ChartColumn,
-    permission: "reports",
   },
   {
     label: "Settings",
@@ -94,6 +83,7 @@ export const moreLinks = [
 // is shown nested under Integrations (it is one). Order = sub-menu order.
 export const settingsSections = [
   { label: "General", path: "/settings/general", icon: Settings, permission: "settings" },
+  { label: "Team", path: "/settings/team", icon: Users, permission: "team" },
   {
     label: "Integrations",
     path: "/settings/integrations",
