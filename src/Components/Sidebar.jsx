@@ -89,10 +89,10 @@ export default function Sidebar({ open, onClose, collapsed }) {
       <aside
         className={`fixed inset-y-0 left-0 z-50 flex w-70 flex-col border-r border-line bg-white transition-all duration-300 lg:relative lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
-        } ${collapsed ? "lg:w-20" : "lg:w-70"}`}
+        } ${collapsed ? "lg:w-16" : "lg:w-70"}`}
       >
         <div
-          className={`flex h-16 items-center gap-2 px-5 ${collapsed ? "lg:px-6" : ""}`}
+          className={`flex h-16 items-center gap-2 px-5 ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
         >
           <Logo className="h-8 w-8" />
           <span

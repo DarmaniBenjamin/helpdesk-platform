@@ -1,25 +1,11 @@
-import { useRef, useState } from "react";
-import useSavedState from "../savedState";
+import { useRef } from "react";
 import { useNavigate } from "react-router";
-import {
-  UserPlus,
-  Building2,
-  Mail,
-  Phone,
-  UserRound,
-} from "lucide-react";
+import { Building2, Mail, Phone, UserRound } from "lucide-react";
 import Avatar from "../Avatar";
-import NewCustomerModal from "../NewCustomerModal";
 import Pagination from "../Pagination";
 import { pageCount, pageOf, usePaging } from "../paging";
 import { isDone } from "../../data";
 import useData from "../../useData";
-
-const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "business", label: "Businesses" },
-  { id: "individual", label: "Individuals" },
-];
 
 // Stops a click on an email/phone link from also opening the customer
 const stop = (e) => e.stopPropagation();
@@ -41,17 +27,10 @@ function BusinessLabel({ company }) {
 export default function Customers() {
   const { tickets, customers } = useData();
   const navigate = useNavigate();
-  const [filter, setFilter] = useSavedState("customers.filter", "all");
-  const [adding, setAdding] = useState(false);
   // Which page, and how many per page (30, 50 or 100)
   const { page, pageSize, setPage, setPageSize } = usePaging("customers");
   const topRef = useRef(null);
 
-  // A new filter starts again from page 1
-  function pickFilter(id) {
-    setFilter(id);
-    setPage(1);
-  }
   // Moving to another page: back to the top of the list
   function goToPage(n) {
     setPage(n);
@@ -66,13 +45,8 @@ export default function Customers() {
     if (!isDone(t)) counts.open += 1;
   }
 
-  const matching = customers
-    .filter(
-      (c) =>
-        filter === "all" || (filter === "business" ? c.company : !c.company),
-    )
-    .sort((a, b) => a.name.localeCompare(b.name));
-  // The list got shorter (e.g. a filter): stay on a page that exists
+  const matching = [...customers].sort((a, b) => a.name.localeCompare(b.name));
+  // Keep the page within range (e.g. after customers are removed)
   const currentPage = Math.min(page, pageCount(matching.length, pageSize));
   const shown = pageOf(matching, currentPage, pageSize);
 
@@ -92,34 +66,6 @@ export default function Customers() {
           <p className="mt-1 text-sm text-muted">
             {customers.length} customers across {businessCount} businesses
           </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setAdding(true)}
-          className="btn-glass flex min-h-8.5 sm:min-h-7 w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition active:scale-[0.97] sm:w-auto py-0.5 leading-5 text-center sm:text-[13px]"
-        >
-          <UserPlus className="h-4 w-4" />
-          Add customer
-        </button>
-      </div>
-
-      {/* Filter (use the search box in the top bar to find a customer) */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-        <div className="flex rounded-lg border border-line bg-white p-1 text-sm">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => pickFilter(f.id)}
-              className={`flex-1 cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 transition active:scale-[0.97] sm:flex-none ${
-                filter === f.id
-                  ? "bg-brand/10 font-medium text-brand"
-                  : "text-muted hover:text-ink"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -275,8 +221,6 @@ export default function Customers() {
           />
         </>
       )}
-
-      {adding && <NewCustomerModal onClose={() => setAdding(false)} />}
     </div>
   );
 }
