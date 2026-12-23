@@ -127,6 +127,27 @@ function cleanContext(context = {}) {
   return out;
 }
 
+// The real reason behind a wrapped error. Libraries like Drizzle throw an
+// error whose own message is only the query ("Failed query: ...") and keep
+// the actual database error on `.cause` (a node-postgres error with code,
+// detail, constraint, schema, table, column). Without this, the incident
+// log shows the query but never says WHY it failed. Returns "" if there's
+// nothing useful to add.
+function describeCause(e) {
+  const c = e?.cause;
+  if (!c || typeof c !== "object") return "";
+  const parts = [];
+  if (c.message) parts.push(String(c.message));
+  if (c.code) parts.push(`[${c.code}]`);
+  if (c.detail) parts.push(`— ${c.detail}`);
+  const where = [c.schema, c.table].filter(Boolean).join(".");
+  if (where) parts.push(`(at ${where})`);
+  if (c.column) parts.push(`(column ${c.column})`);
+  if (c.constraint) parts.push(`(constraint ${c.constraint})`);
+  const s = parts.join(" ").trim();
+  return s ? `Database said: ${s}` : "";
+}
+
 // Records one error. err: an Error (or anything thrown). ctx: { source,
 // component, category, requestId, userId, context, title, description,
 // quiet }. Never throws.
@@ -151,7 +172,13 @@ export function capture(err, ctx = {}) {
     const component = ctx.component ?? componentFromStack(e.stack) ?? "server";
     const category = ctx.category ?? categorize(e);
     const prefix = e.name && e.name !== "Error" ? `${e.name}: ` : "";
-    const message = redact(`${prefix}${e.message ?? ""}`, 1000);
+    const cause = describeCause(e);
+    // Lead with the database's own reason so it's the first thing shown (and
+    // never lost to truncation), then the wrapped message underneath.
+    const message = redact(
+      cause ? `${cause}\n${prefix}${e.message ?? ""}` : `${prefix}${e.message ?? ""}`,
+      2000,
+    );
     const print =
       ctx.fingerprint ??
       fingerprint({ component, category, message: e.message, stack: e.stack });
@@ -276,6 +303,10 @@ async function save(item) {
       count,
       lastSeen: item.lastSeen,
       lastRequestId: item.lastRequestId ?? old.lastRequestId,
+      // Keep the newest message and stack: they can gain detail (e.g. the
+      // database's own reason) or shift across deploys.
+      message: item.message,
+      stack: item.stack,
       // Severity and "worth investigating" only ever go up
       severity: rank(severity) > rank(old.severity) ? severity : old.severity,
       investigate: old.investigate || investigate,
