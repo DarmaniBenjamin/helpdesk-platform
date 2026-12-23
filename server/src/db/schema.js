@@ -108,7 +108,7 @@ export const customerLocations = pgTable(
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    customerId: integer("customer_id")
+    customerId: customerId("customer_id")
       .notNull()
       .references(() => customers.id, { onDelete: "cascade" }),
     // "Business", "Home", "Office", "Site", or anything the admin types
@@ -489,7 +489,7 @@ export const recurringTickets = pgTable(
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    customerId: integer("customer_id")
+    customerId: customerId("customer_id")
       .notNull()
       .references(() => customers.id, { onDelete: "cascade" }),
     subject: text("subject").notNull(),
