@@ -19,7 +19,7 @@ function SidebarLink({ link, onClick, collapsed, badge }) {
         title={collapsed ? link.label : undefined}
         className={({ isActive }) =>
           `group relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-all duration-200 active:scale-[0.97] ${
-            collapsed ? "lg:justify-center" : ""
+            collapsed ? "lg:mx-auto lg:w-10 lg:justify-center lg:px-0" : ""
           } ${
             isActive
               ? "bg-brand/10 font-medium text-brand shadow-[0_0_22px_-8px_var(--color-brand)] ring-1 ring-brand/30"
@@ -31,8 +31,8 @@ function SidebarLink({ link, onClick, collapsed, badge }) {
           <>
             <span
               className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand transition-all duration-300 ${
-                isActive ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0"
-              }`}
+                collapsed ? "lg:hidden" : ""
+              } ${isActive ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0"}`}
             />
             {/* shrink-0: a long name (Performance & Feedback) never
                 squeezes the icon away, e.g. when the menu has a scrollbar */}
