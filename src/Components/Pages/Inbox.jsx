@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import useSavedState, { isAgent, isTeam } from "../savedState";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   SlidersHorizontal,
   X,
@@ -117,7 +117,6 @@ function AssigneeLabel({ id }) {
 }
 
 export default function Inbox() {
-  const navigate = useNavigate();
   const { tickets, heldCount, me } = useData();
 
   // The search lives in the URL (?search=...), so the top bar search can send you here
@@ -204,7 +203,6 @@ export default function Inbox() {
   // The list got shorter (e.g. a filter): stay on a page that exists
   const currentPage = Math.min(page, pageCount(results.length, pageSize));
   const shown = pageOf(results, currentPage, pageSize);
-  const openTicket = (t) => navigate(`/tickets/${t.id}`);
 
   return (
     <div ref={topRef} className="flex scroll-mt-20 flex-col gap-4 sm:gap-5">
@@ -411,9 +409,11 @@ export default function Inbox() {
             {shown.map((t) => {
               const preview = (t.description || t.subject || "").trim();
               return (
-                <li key={t.id} className="relative">
-                  <div
-                    onClick={() => openTicket(t)}
+                <li key={t.id} className="group/row relative">
+                  {/* A real link, so right-click → "Open in new tab",
+                      middle-click and Ctrl/⌘-click all work as expected. */}
+                  <Link
+                    to={`/tickets/${t.id}`}
                     className={`flex cursor-pointer items-center gap-3 rounded-lg border bg-white px-4 py-3 text-sm transition hover:border-brand/30 hover:bg-brand/5 ${
                       isOverdue(t) ? "border-red-200" : "border-line"
                     }`}
@@ -425,8 +425,7 @@ export default function Inbox() {
                     <span className="w-28 shrink-0 truncate text-muted sm:w-44">
                       {t.requester.name}
                     </span>
-                    {/* The pop-up opens only when the text itself is hovered */}
-                    <div className="group/row min-w-0 flex-1">
+                    <div className="min-w-0 flex-1">
                       <p className="w-fit max-w-full truncate">
                         <span className="font-semibold transition group-hover/row:text-brand">
                           {t.subject}
@@ -436,9 +435,13 @@ export default function Inbox() {
                           <span className="text-muted"> – {preview}</span>
                         )}
                       </p>
+                    </div>
+                  </Link>
 
-                      {/* The floating pop-up (small), shown on hover */}
-                      <div className="absolute left-8 top-full z-30 hidden w-[min(24rem,calc(100vw-2rem))] pt-1.5 group-hover/row:block">
+                  {/* Floating preview — a sibling of the link (not nested), so
+                      its own Reply/Note links stay valid. It fades in only
+                      after hovering the row for ~2s, and hides instantly. */}
+                  <div className="invisible absolute left-8 top-full z-30 w-[min(24rem,calc(100vw-2rem))] pt-1.5 opacity-0 transition-[opacity,visibility] duration-150 group-hover/row:visible group-hover/row:opacity-100 group-hover/row:delay-[2000ms]">
                     <div className="rounded-xl border border-line bg-white p-3 text-sm shadow-xl">
                       <p className="text-muted">
                         <span className="font-medium text-ink">
@@ -460,7 +463,6 @@ export default function Inbox() {
                       <div className="mt-3 flex items-center gap-5 text-sm font-medium text-brand">
                         <Link
                           to={`/tickets/${t.id}`}
-                          onClick={(e) => e.stopPropagation()}
                           className="flex items-center gap-1.5 hover:underline"
                         >
                           <Reply className="h-4 w-4" />
@@ -468,15 +470,12 @@ export default function Inbox() {
                         </Link>
                         <Link
                           to={`/tickets/${t.id}`}
-                          onClick={(e) => e.stopPropagation()}
                           className="flex items-center gap-1.5 hover:underline"
                         >
                           <StickyNote className="h-4 w-4" />
                           Add note
                         </Link>
                       </div>
-                    </div>
-                    </div>
                     </div>
                   </div>
                 </li>
