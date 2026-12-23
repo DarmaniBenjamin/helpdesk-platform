@@ -24,6 +24,7 @@ import { UPLOAD_DIR, mimeOf, cleanFileName, endingOf } from "./attachments.js";
 import {
   driveEnabled,
   uploadBuffer,
+  uploadBufferToFolders,
   driveKey,
   isDriveKey,
   driveIdOf,
@@ -278,10 +279,28 @@ customerLocationsRouter.post("/:id/photos", receivePhoto, async (req, res) => {
 
   const name = cleanFileName(req.file.originalname);
   let storageKey = req.file.filename;
-  // Straight to Google Drive when it's on, so it never sits on the server disk
+  // Straight to Google Drive when it's on, so it never sits on the server disk.
+  // Location photos are filed under Locations/<customer>/ in the shared folder,
+  // so they're easy to browse per customer on a site visit.
   if (await driveEnabled()) {
     const buf = await fs.promises.readFile(req.file.path);
-    const id = await uploadBuffer(buf, name, mimeOf(name));
+    const [cust] = await db
+      .select({ name: customers.name })
+      .from(customers)
+      .where(eq(customers.id, loc.customerId));
+    const customerFolder = (cust?.name ?? "").trim() || `Customer ${loc.customerId}`;
+    let id;
+    try {
+      id = await uploadBufferToFolders(buf, name, mimeOf(name), [
+        "Locations",
+        customerFolder,
+      ]);
+    } catch (err) {
+      // If the folders can't be made for any reason, don't fail the upload -
+      // fall back to the shared folder so the photo still saves.
+      console.error("Location photo subfolder, using shared folder:", err.message);
+      id = await uploadBuffer(buf, name, mimeOf(name));
+    }
     storageKey = driveKey(id);
     await fs.promises.unlink(req.file.path).catch(() => {});
   }

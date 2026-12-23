@@ -218,6 +218,80 @@ export async function uploadBuffer(buffer, name, mimeType, cfg) {
   }
 }
 
+// Finds (or creates) a folder named `name` directly under `parentId`, and
+// returns its ID. Results are cached per parent+name, so repeated uploads
+// don't re-check Drive every time. Used to organise files into subfolders
+// (e.g. Locations/<customer>/) inside the shared folder. Works with
+// Shared Drives too.
+const folderCache = new Map(); // `${parentId}\u0000${name}` -> folderId
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+
+export async function ensureSubfolder(name, parentId, cfg) {
+  cfg ??= await getDriveConfig();
+  if (!cfg) throw new Error("Google Drive isn't set up.");
+  // Drive allows slashes in names but they read like paths; keep it tidy
+  const clean = String(name ?? "").replace(/[\r\n/]+/g, " ").trim() || "Unnamed";
+  const cacheKey = `${parentId}\u0000${clean}`;
+  const cached = folderCache.get(cacheKey);
+  if (cached) return cached;
+
+  for (let attempt = 0; ; attempt++) {
+    const token = await accessToken(cfg);
+    const auth = { Authorization: `Bearer ${token}` };
+    // Already there?
+    const q =
+      `name = '${clean.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' and ` +
+      `'${parentId}' in parents and mimeType = '${FOLDER_MIME}' and trashed = false`;
+    const listUrl =
+      `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}` +
+      `&fields=files(id)&pageSize=1&supportsAllDrives=true&includeItemsFromAllDrives=true`;
+    let res = await fetch(listUrl, { headers: auth });
+    if (res.status === 401 && attempt < 2) {
+      invalidateToken();
+      continue;
+    }
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const id = data.files?.[0]?.id;
+      if (id) {
+        folderCache.set(cacheKey, id);
+        return id;
+      }
+    }
+    // Not found - make it.
+    res = await fetch(
+      "https://www.googleapis.com/drive/v3/files?fields=id&supportsAllDrives=true",
+      {
+        method: "POST",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: clean, mimeType: FOLDER_MIME, parents: [parentId] }),
+      },
+    );
+    if (res.status === 401 && attempt < 2) {
+      invalidateToken();
+      continue;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.id)
+      throw new Error(
+        data.error?.message || `Couldn't create the "${clean}" folder in Drive (${res.status}).`,
+      );
+    folderCache.set(cacheKey, data.id);
+    return data.id;
+  }
+}
+
+// Uploads bytes into a nested path under the shared folder, creating the
+// folders as needed. `segments` is the path, e.g. ["Locations", "Acme"].
+// Returns the new file's ID, same as uploadBuffer.
+export async function uploadBufferToFolders(buffer, name, mimeType, segments, cfg) {
+  cfg ??= await getDriveConfig();
+  if (!cfg) throw new Error("Google Drive isn't set up.");
+  let parent = cfg.folderId;
+  for (const seg of segments) parent = await ensureSubfolder(seg, parent, cfg);
+  return uploadBuffer(buffer, name, mimeType, { ...cfg, folderId: parent });
+}
+
 // Streams a Drive file straight to the response (res already has its
 // headers set). The bytes never touch this server's disk.
 export async function streamToResponse(fileId, res, cfg) {
