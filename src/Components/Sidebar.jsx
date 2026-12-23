@@ -18,7 +18,7 @@ function SidebarLink({ link, onClick, collapsed, badge }) {
         onClick={onClick}
         title={collapsed ? link.label : undefined}
         className={({ isActive }) =>
-          `group relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13px] transition-all duration-200 active:scale-[0.97] ${
+          `group relative flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-all duration-200 active:scale-[0.97] ${
             collapsed ? "lg:justify-center" : ""
           } ${
             isActive
@@ -30,14 +30,14 @@ function SidebarLink({ link, onClick, collapsed, badge }) {
         {({ isActive }) => (
           <>
             <span
-              className={`absolute left-0 top-1/2 h-4 w-1 -translate-y-1/2 rounded-r-full bg-brand transition-all duration-300 ${
+              className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-brand transition-all duration-300 ${
                 isActive ? "scale-y-100 opacity-100" : "scale-y-0 opacity-0"
               }`}
             />
             {/* shrink-0: a long name (Performance & Feedback) never
                 squeezes the icon away, e.g. when the menu has a scrollbar */}
             <Icon
-              className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+              className={`h-[18px] w-[18px] shrink-0 transition-transform duration-200 ${
                 isActive ? "scale-110" : "group-hover:scale-110"
               }`}
             />
@@ -112,7 +112,7 @@ export default function Sidebar({ open, onClose, collapsed }) {
         <nav
           className={`flex-1 overflow-y-auto overflow-x-hidden px-6 py-3 ${collapsed ? "lg:px-3" : ""}`}
         >
-          <ul className="flex flex-col gap-0.5">
+          <ul className="flex flex-col gap-1">
             {/* Only the pages this person is allowed to open */}
             {linksFor(mainLinks, me.role).map((link) => (
               <SidebarLink
@@ -127,7 +127,7 @@ export default function Sidebar({ open, onClose, collapsed }) {
 
           <hr className="my-3 border-line" />
 
-          <ul className="flex flex-col gap-0.5">
+          <ul className="flex flex-col gap-1">
             {linksFor(moreLinks, me.role).map((link) => (
               <SidebarLink
                 key={link.path}
